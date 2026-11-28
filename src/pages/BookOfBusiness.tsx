@@ -306,7 +306,9 @@ const BookOfBusiness = () => {
                                 <MetricCard
                                     title="Profit (estimated)"
                                     value={formatCurrency(summary?.profit?.profit)}
-                                    hint={hint}
+                                    hint={summary?.profit?.sales_tax
+                                        ? `${hint ? `${hint} · ` : ""}excludes ${formatCurrency(summary.profit.sales_tax)} sales tax`
+                                        : hint}
                                     loading={summaryLoading}
                                     error={summaryFailed}
                                     valueLoading={refreshing}

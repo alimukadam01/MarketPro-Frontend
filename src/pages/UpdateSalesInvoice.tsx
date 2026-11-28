@@ -198,6 +198,8 @@ const UpdateSalesInvoice = () => {
   // The add-line row's extra-field answers and discount (plans/product-extra-fields.md).
   const [lineAnswers, setLineAnswers] = useState<Record<string, string>>({})
   const [lineDiscount, setLineDiscount] = useState<LineDiscountDraft>(EMPTY_LINE_DISCOUNT)
+  // Which tax rule the saved invoice was made under (fix plan 5.3).
+  const [taxAfterDiscount, setTaxAfterDiscount] = useState(true)
 
   // Each line is already after its own discount; the gross beside it gives
   // the Line discounts row.
@@ -208,7 +210,10 @@ const UpdateSalesInvoice = () => {
     .filter(item => !item.is_returned)
     .reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0) - subtotal
   const discountAmount = discountType === "percentage" ? (subtotal * discount) / 100 : discount
-  const taxAmount = taxType === "percentage" ? (subtotal * tax) / 100 : tax
+  // A percentage tax after the discount, or before it on an invoice made
+  // under the old rule (fix plan 5.3) - the server's flag decides.
+  const taxable = taxAfterDiscount ? subtotal - discountAmount : subtotal
+  const taxAmount = taxType === "percentage" ? (taxable * tax) / 100 : tax
 
   // After the tax and outside the subtotal, matching SalesInvoice.adjust_totals.
   const extraCharges = watch("extra_charges") || []
@@ -405,7 +410,10 @@ const UpdateSalesInvoice = () => {
       projects,
       amount_paid,
       invoice_items,
+      tax_after_discount,
     } = data
+
+    setTaxAfterDiscount(tax_after_discount !== false)
 
     reset({
       invoice_number: invoice_number || "",
