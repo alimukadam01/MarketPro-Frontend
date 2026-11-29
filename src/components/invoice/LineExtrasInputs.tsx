@@ -12,6 +12,9 @@ import { askedFields } from "../../../services/utils";
  *
  * LineDiscountInput: the line's discount, with the % / PKR toggle the
  * invoice's own discount uses. Optional; an amount is off the whole line.
+ *
+ * LineTaxInput: a purchase line's tax, the same toggle. A percentage is on
+ * quantity x cost before the line's discount; an amount is the bill's figure.
  */
 
 export type Side = "sale" | "purchase";
@@ -84,18 +87,36 @@ export function ExtraFieldInputs({
   );
 }
 
-export function LineDiscountInput({
+// A line's tax starts at 0%, as its discount does.
+export const EMPTY_LINE_TAX: LineDiscountDraft = { type: "percentage", value: "0" };
+
+/** {type, value} from the draft; blank or 0 is 0%, as the server stores it. */
+export const taxForSave = (draft: LineDiscountDraft) => discountForSave(draft);
+
+export function LineTaxInput({
   value, onChange, idPrefix = "line",
 }: {
   value: LineDiscountDraft;
   onChange: (value: LineDiscountDraft) => void;
   idPrefix?: string;
 }) {
+  return <LineDiscountInput value={value} onChange={onChange} idPrefix={idPrefix} label="Tax" name="tax" />;
+}
+
+export function LineDiscountInput({
+  value, onChange, idPrefix = "line", label = "Discount", name = "discount",
+}: {
+  value: LineDiscountDraft;
+  onChange: (value: LineDiscountDraft) => void;
+  idPrefix?: string;
+  label?: string;
+  name?: string;
+}) {
   return (
     <div className="min-w-0 space-y-1">
-      <Label htmlFor={`${idPrefix}-discount`}>Discount</Label>
+      <Label htmlFor={`${idPrefix}-${name}`}>{label}</Label>
       <AmountToggleInput
-        id={`${idPrefix}-discount`}
+        id={`${idPrefix}-${name}`}
         type={value.type}
         onToggle={() => onChange({ ...value, type: value.type === "percentage" ? "amount" : "percentage" })}
         toggleInTabOrder={false}

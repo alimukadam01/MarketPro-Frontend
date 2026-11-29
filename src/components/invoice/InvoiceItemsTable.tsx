@@ -30,6 +30,8 @@ interface InvoiceItemsTableProps {
    * table is as it always was.
    */
   showDiscount?: boolean;
+  /** The same for the "Tax" column: a purchase line's own tax. */
+  showTax?: boolean;
 }
 
 // The product takes whatever width is left; quantity, price and total are
@@ -39,7 +41,10 @@ const GRID = "grid grid-cols-[40px_minmax(0,1fr)_72px_104px_112px] items-center 
 // With a narrow Disc. column before Total (a line discount: "10%" or "500").
 // Tighter, so the product keeps room on a half-width section.
 const GRID_WITH_DISCOUNT = "grid grid-cols-[32px_minmax(0,1fr)_56px_88px_56px_96px] items-center gap-3 w-full";
+// Disc. and Tax both shown: two narrow columns before Total.
+const GRID_WITH_TWO = "grid grid-cols-[32px_minmax(0,1fr)_56px_88px_56px_56px_96px] items-center gap-3 w-full";
 const DISCOUNT_COLUMN = "Disc.";
+const TAX_COLUMN = "Tax";
 
 // The first column after S.no is the product; the rest are figures.
 const align = (index: number) => (index === 0 ? "" : "text-right tabular-nums");
@@ -60,13 +65,19 @@ export function InvoiceItemsTable({
   headerOnly = false,
   rowsOnly = false,
   showDiscount = true,
+  showTax = true,
 }: InvoiceItemsTableProps) {
-  const discountAt = columns.indexOf(DISCOUNT_COLUMN);
-  const dropAt = discountAt >= 0 && !showDiscount ? discountAt : -1;
-  const shownColumns = dropAt >= 0 ? columns.filter((_, index) => index !== dropAt) : columns;
-  const cellsOf = (row: InvoiceItemsRow) =>
-    dropAt >= 0 ? row.cells.filter((_, index) => index !== dropAt) : row.cells;
-  const grid = shownColumns.includes(DISCOUNT_COLUMN) ? GRID_WITH_DISCOUNT : GRID;
+  // The optional narrow columns, and their cells, are left out when no line
+  // has one.
+  const dropped = new Set(
+    columns
+      .map((column, index) => ((column === DISCOUNT_COLUMN && !showDiscount)
+        || (column === TAX_COLUMN && !showTax) ? index : -1))
+      .filter((index) => index >= 0));
+  const shownColumns = columns.filter((_, index) => !dropped.has(index));
+  const cellsOf = (row: InvoiceItemsRow) => row.cells.filter((_, index) => !dropped.has(index));
+  const narrow = shownColumns.filter((column) => column === DISCOUNT_COLUMN || column === TAX_COLUMN).length;
+  const grid = narrow >= 2 ? GRID_WITH_TWO : narrow === 1 ? GRID_WITH_DISCOUNT : GRID;
   const actionSlots = Array.from({ length: actionCount }).map((_, index) => (
     <div key={index} className="w-5 shrink-0" />
   ));
