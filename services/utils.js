@@ -271,9 +271,15 @@ export const canonicalLineDiscount = (discount) => {
   return { type: discount.type, value };
 };
 
+/** {} for no tax (or 0), else {type, value}: a purchase line's own tax. */
+export const canonicalLineTax = (tax) => canonicalLineDiscount(tax);
+
+// The same line means the same answers, discount and - on a purchase - tax,
+// as the server's UNIQUE key says.
 export const sameLineExtras = (a, b) =>
   JSON.stringify(canonicalExtraFields(a?.extra_fields)) === JSON.stringify(canonicalExtraFields(b?.extra_fields)) &&
-  JSON.stringify(canonicalLineDiscount(a?.discount)) === JSON.stringify(canonicalLineDiscount(b?.discount));
+  JSON.stringify(canonicalLineDiscount(a?.discount)) === JSON.stringify(canonicalLineDiscount(b?.discount)) &&
+  JSON.stringify(canonicalLineTax(a?.tax)) === JSON.stringify(canonicalLineTax(b?.tax));
 
 /**
  * What a line bills after its discount - the one sum, kept equal to
@@ -290,6 +296,21 @@ export const lineTotal = (item, priceKey = "unit_price") => {
   const whole = quantity + returned;
   return gross - (whole ? (discount.value * quantity) / whole : 0);
 };
+
+/**
+ * What a purchase line's own tax charges, kept equal to sales/lines.py:
+ * line_tax. A percentage is on quantity x price BEFORE the line's discount,
+ * as the supplier's bill works it out; an amount is the bill's figure.
+ */
+export const lineTax = (item, priceKey = "unit_cost") => {
+  const tax = canonicalLineTax(item?.tax);
+  if (!tax.type) return 0;
+  if (tax.type === "amount") return tax.value;
+  return (Number(item?.quantity) || 0) * (Number(item?.[priceKey]) || 0) * tax.value / 100;
+};
+
+/** "18%", "500" or "" for a purchase line's Tax column. */
+export const formatLineTax = (tax) => formatLineDiscount(tax);
 
 /** The extra fields a product's lines ask for on this side ("sale" or "purchase"). */
 export const askedFields = (variant, side) =>

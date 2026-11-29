@@ -35,12 +35,12 @@ import {
   workLookup,
 } from "../../../services/api";
 import {
-  PurchaseInvoiceStatusMap, formatLineDiscount, formatLineExtras, lineTotal, normaliseExtraCharges,
+  PurchaseInvoiceStatusMap, formatLineDiscount, formatLineExtras, formatLineTax, lineTax, lineTotal, normaliseExtraCharges,
   sameLineExtras,
 } from "../../../services/utils";
 import {
-  EMPTY_LINE_DISCOUNT, ExtraFieldInputs, LineDiscountInput, answersForSave, discountForSave,
-  missingRequiredField, type LineDiscountDraft,
+  EMPTY_LINE_DISCOUNT, EMPTY_LINE_TAX, ExtraFieldInputs, LineDiscountInput, LineTaxInput,
+  answersForSave, discountForSave, missingRequiredField, taxForSave, type LineDiscountDraft,
 } from "@/components/invoice/LineExtrasInputs";
 
 type Picked = { id: number | string; label: string; extra_fields?: unknown[] } | null;
@@ -58,6 +58,8 @@ type Line = {
   extra_fields?: Record<string, string | number>;
   extra_fields_display?: { label: string; value: string | number }[];
   discount?: { type?: string; value?: number };
+  /** A purchase line's own tax (sales/lines.py); a sale's lines have none. */
+  tax?: { type?: string; value?: number };
   /** The extra fields its product asks, to name a new line's answers. */
   fields?: unknown[];
 };
@@ -73,6 +75,7 @@ const savedLine = (line): Line => ({
   extra_fields: line.extra_fields || {},
   extra_fields_display: line.extra_fields_display || [],
   discount: line.discount || { type: "percentage", value: 0 },
+  ...(line.tax ? { tax: line.tax } : {}),
 });
 
 /** What a line bills after its discount (services/utils lineTotal). */
@@ -201,6 +204,8 @@ export default function BacklogInvoiceEntry({
   // The add row's extra-field answers and discount.
   const [lineAnswers, setLineAnswers] = useState<Record<string, string>>({});
   const [lineDiscount, setLineDiscount] = useState<LineDiscountDraft>(EMPTY_LINE_DISCOUNT);
+  // A purchase line's tax, as on the bill.
+  const [lineTaxDraft, setLineTaxDraft] = useState<LineDiscountDraft>(EMPTY_LINE_TAX);
 
   const [stagedPayments, setStagedPayments] = useState<StagedPayment[]>([]);
   // Once the invoice exists, payments added or deleted in the dialog are held
@@ -278,7 +283,10 @@ export default function BacklogInvoiceEntry({
   const discountAmount = isSales ? (discountType === "percentage" ? (subtotal * discountValue) / 100 : discountValue) : 0;
   const taxAmount = taxType === "percentage" ? (subtotal * taxValue) / 100 : taxValue;
   const chargesTotal = isSales ? charges.reduce((sum, c) => sum + (parseFloat(String(c?.amount)) || 0), 0) : 0;
-  const total = subtotal - discountAmount + taxAmount + chargesTotal;
+  // A purchase line's own tax, on the line before its discount; the
+  // invoice's tax above is on the subtotal, not on it.
+  const lineTaxes = isSales ? 0 : lines.reduce((sum, line) => sum + lineTax(line, "price"), 0);
+  const total = subtotal - discountAmount + lineTaxes + taxAmount + chargesTotal;
   const chargesOpen = isSales && openSection === "charges";
   const unitCount = lines.reduce((sum, line) => sum + line.quantity, 0);
 
@@ -294,11 +302,13 @@ export default function BacklogInvoiceEntry({
 
   // The Disc. column only shows once some line has a discount.
   const anyLineDiscount = lines.some((item) => !!formatLineDiscount(item.discount))
+  const anyLineTax = !isSales && lines.some((item) => !!formatLineTax(item.tax))
 
   const summaryLines = [
     ...(lineDiscounts > 0.005 ? [{ label: "Line discounts", value: lineDiscounts, sign: "−" as const }] : []),
     { label: "Subtotal", value: subtotal },
     ...(discountAmount ? [{ label: "Discount", value: discountAmount, sign: "−" as const }] : []),
+    ...(lineTaxes > 0.005 ? [{ label: "Line tax", value: lineTaxes, sign: "+" as const }] : []),
     ...(taxAmount ? [{ label: taxType === "percentage" ? `Tax (${taxValue}%)` : "Tax", value: taxAmount, sign: "+" as const }] : []),
     ...(chargesTotal ? [{ label: "Extra charges", value: chargesTotal, sign: "+" as const }] : []),
   ];
@@ -311,6 +321,7 @@ export default function BacklogInvoiceEntry({
     setNewPrice("");
     setLineAnswers({});
     setLineDiscount(EMPTY_LINE_DISCOUNT);
+    setLineTaxDraft(EMPTY_LINE_TAX);
   };
 
   const addLine = () => {
@@ -338,6 +349,7 @@ export default function BacklogInvoiceEntry({
     const extras = {
       extra_fields: answersForSave(pickedVariant, side, lineAnswers),
       discount: discountForSave(lineDiscount),
+      ...(isSales ? {} : { tax: taxForSave(lineTaxDraft) }),
     };
 
     // The same product at the same price, with the same answers and discount,
@@ -383,6 +395,7 @@ export default function BacklogInvoiceEntry({
         [priceKey]: line.price,
         extra_fields: line.extra_fields || {},
         discount: line.discount || { type: "percentage", value: 0 },
+        ...(isSales ? {} : { tax: line.tax || { type: "percentage", value: 0 } }),
       })),
     };
     return isSales
@@ -577,7 +590,10 @@ export default function BacklogInvoiceEntry({
   );
 
   const priceLabel = isSales ? "Unit Price" : "Unit Cost";
-  const columns = ["Product", "Qty", isSales ? "Price" : "Cost", "Disc.", "Total"];
+  // A purchase line has a Tax column too.
+  const columns = isSales
+    ? ["Product", "Qty", "Price", "Disc.", "Total"]
+    : ["Product", "Qty", "Cost", "Disc.", "Tax", "Total"];
 
   return (
     <EntryShell
@@ -657,7 +673,7 @@ export default function BacklogInvoiceEntry({
                   {/* Row 1: product (two parts), quantity, price, discount. Row 2: the
                       product's extra fields, one part each. Add Item has a column of its own
                       and comes last in the page, so Tab goes discount -> extra fields -> Add Item. */}
-                  <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] gap-x-4 gap-y-3 items-end">
+                  <div className={`grid ${isSales ? "grid-cols-[repeat(5,minmax(0,1fr))_auto]" : "grid-cols-[repeat(6,minmax(0,1fr))_auto]"} gap-x-4 gap-y-3 items-end`}>
                     <div className="col-span-2 min-w-0 space-y-1">
                       <Label htmlFor="newProduct">Product</Label>
                       <LookupCombobox
@@ -684,6 +700,7 @@ export default function BacklogInvoiceEntry({
                       <Input id="newPrice" type="number" min="0" step="0.01" value={newPrice} onChange={(e) => setNewPrice(e.target.value)} />
                     </div>
                     <LineDiscountInput value={lineDiscount} onChange={setLineDiscount} idPrefix="entry-line" />
+                    {!isSales && <LineTaxInput value={lineTaxDraft} onChange={setLineTaxDraft} idPrefix="entry-line" />}
                     <ExtraFieldInputs
                       variant={pickedVariant}
                       side={side}
@@ -691,8 +708,8 @@ export default function BacklogInvoiceEntry({
                       onChange={setLineAnswers}
                       onEnter={addLine}
                     />
-                    {/* Placed in row 1, column 6, but last in the page: Tab reaches it after the extra fields. */}
-                    <div className="col-start-6 row-start-1">
+                    {/* Placed in row 1 after the last input, but last in the page: Tab reaches it after the extra fields. */}
+                    <div className={`${isSales ? "col-start-6" : "col-start-7"} row-start-1`}>
                       <Button type="button" onClick={addLine}>
                         <Plus className="h-4 w-4 mr-2" />
                         Add Item
@@ -703,11 +720,11 @@ export default function BacklogInvoiceEntry({
                   <p className="text-xs text-muted-foreground [@media(max-height:760px)]:hidden">
                     Prices are not filled in - type them as written on the bill.
                   </p>
-                  <InvoiceItemsTable showDiscount={anyLineDiscount} columns={columns} rows={[]} headerOnly />
+                  <InvoiceItemsTable showDiscount={anyLineDiscount} showTax={anyLineTax} columns={columns} rows={[]} headerOnly />
                 </>
               }
             >
-              <InvoiceItemsTable showDiscount={anyLineDiscount}
+              <InvoiceItemsTable showDiscount={anyLineDiscount} showTax={anyLineTax}
                 rowsOnly
                 columns={columns}
                 emptyText="No items yet. Pick a product above to add the first one."
@@ -718,6 +735,7 @@ export default function BacklogInvoiceEntry({
                     line.quantity,
                     money(line.price),
                     formatLineDiscount(line.discount),
+                    ...(isSales ? [] : [formatLineTax(line.tax)]),
                     `PKR ${money(lineAmount(line))}`,
                   ],
                   actions: (

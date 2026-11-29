@@ -13,6 +13,8 @@ import {
   createIdMap,
   todayForInput,
   formatLineDiscount,
+  formatLineTax,
+  lineTax,
   formatLineExtras,
   lineTotal,
 } from "../../services/utils"
@@ -34,8 +36,8 @@ import InvoiceImages from "@/components/ui/invoice-images";
 import { InvoiceScreen, InvoiceSection } from "@/components/invoice/InvoiceScreen";
 import { InvoiceItemsTable, RowAction } from "@/components/invoice/InvoiceItemsTable";
 import {
-  EMPTY_LINE_DISCOUNT, ExtraFieldInputs, LineDiscountInput, answersForSave, discountForSave,
-  missingRequiredField, type LineDiscountDraft,
+  EMPTY_LINE_DISCOUNT, EMPTY_LINE_TAX, ExtraFieldInputs, LineDiscountInput, LineTaxInput,
+  answersForSave, discountForSave, missingRequiredField, taxForSave, type LineDiscountDraft,
 } from "@/components/invoice/LineExtrasInputs";
 import {
   AmountToggleInput,
@@ -56,7 +58,7 @@ const productLabel = (product) =>
   // base for the extra fields its product asks (transformProductVariant).
   product?.base?.name ? `${product.base.name} (${product.name})` : product?.name
 
-const ITEM_COLUMNS = ["Product", "Quantity", "Unit Cost", "Disc.", "Total"]
+const ITEM_COLUMNS = ["Product", "Quantity", "Unit Cost", "Disc.", "Tax", "Total"]
 
 /** "Base (Variant) · 12": the answers after the product, values only. */
 const withExtras = (label: string, item) => {
@@ -72,6 +74,8 @@ const CreatePurchaseInvoice = () => {
   // The add-line row's extra-field answers and discount (plans/product-extra-fields.md).
   const [lineAnswers, setLineAnswers] = useState<Record<string, string>>({})
   const [lineDiscount, setLineDiscount] = useState<LineDiscountDraft>(EMPTY_LINE_DISCOUNT)
+  // The add-line row's tax: the supplier's tax on this line.
+  const [lineTaxDraft, setLineTaxDraft] = useState<LineDiscountDraft>(EMPTY_LINE_TAX)
   const [products, setProducts] = useState([])
   const [suppliers, setSuppliers] = useState([])
   const [projects, setProjects] = useState([])
@@ -122,7 +126,10 @@ const CreatePurchaseInvoice = () => {
   useEffect(() => { setLineAnswers({}) }, [pickedProductId])
   const [taxType, setTaxType] = useState("percentage")
   const taxAmount = taxType === "percentage" ? (subtotal * tax) / 100 : tax
-  const totalAmount = subtotal + taxAmount
+  // Each line's own tax, on the line before its discount (services/utils
+  // lineTax). The invoice's tax above is on the subtotal, not on these.
+  const lineTaxes = invoiceItems.reduce((sum, item) => sum + lineTax(item, "unit_cost"), 0)
+  const totalAmount = subtotal + lineTaxes + taxAmount
 
   // Only cleared money pays the invoice; a staged cheque stays pending.
   const stagedPaid = stagedPayments
@@ -144,6 +151,7 @@ const CreatePurchaseInvoice = () => {
       unit_cost: item.unit_cost,
       extra_fields: item.extra_fields || {},
       discount: item.discount || { type: "percentage", value: 0 },
+      tax: item.tax || { type: "percentage", value: 0 },
     }))
 
     try {
@@ -201,6 +209,7 @@ const CreatePurchaseInvoice = () => {
         unit_cost,
         extra_fields: answersForSave(selectedProduct, "purchase", lineAnswers),
         discount: discountForSave(lineDiscount),
+        tax: taxForSave(lineTaxDraft),
         total: 0,
       }
       newInvoiceItem.total = lineTotal(newInvoiceItem, "unit_cost")
@@ -215,6 +224,7 @@ const CreatePurchaseInvoice = () => {
       // The row is cleared for the next item: product, quantity, price, its
       // extra fields and discount.
       setLineDiscount(EMPTY_LINE_DISCOUNT)
+      setLineTaxDraft(EMPTY_LINE_TAX)
       setValue("newItemProduct", "" as never)
       setValue("newItemQuantity", 0 as never)
       setValue("newItemCost", 0 as never)
@@ -314,10 +324,13 @@ const CreatePurchaseInvoice = () => {
 
   // The Disc. column only shows once some line has a discount.
   const anyLineDiscount = invoiceItems.some((item) => !!formatLineDiscount(item.discount))
+  // And the Tax column once some line has its own tax.
+  const anyLineTax = invoiceItems.some((item) => !!formatLineTax(item.tax))
 
   const summaryLines = [
     ...(lineDiscounts > 0.005 ? [{ label: "Line discounts", value: lineDiscounts, sign: "−" as const }] : []),
     { label: "Subtotal", value: subtotal },
+    ...(lineTaxes > 0.005 ? [{ label: "Line tax", value: lineTaxes, sign: "+" as const }] : []),
     ...(taxAmount ? [{
       label: taxType === "percentage" ? `Tax (${tax}%)` : "Tax",
       value: taxAmount,
@@ -484,10 +497,10 @@ const CreatePurchaseInvoice = () => {
         aside={invoiceItems.length > 0 ? `${invoiceItems.length} items · ${unitCount} units` : undefined}
         pinned={
           <>
-            {/* Row 1: product (two parts), quantity, price, discount. Row 2: the
+            {/* Row 1: product (two parts), quantity, price, discount, tax. Row 2: the
                 product's extra fields, one part each. Add Item has a column of its own
-                and comes last in the page, so Tab goes discount -> extra fields -> Add Item. */}
-            <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] gap-x-4 gap-y-3 items-end">
+                and comes last in the page, so Tab goes tax -> extra fields -> Add Item. */}
+            <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_auto] gap-x-4 gap-y-3 items-end">
               <div className="col-span-2 min-w-0 space-y-1">
                 <Label htmlFor="newItemProduct">Product</Label>
                 <Controller
@@ -516,6 +529,7 @@ const CreatePurchaseInvoice = () => {
                 <Input id="newItemCost" type="number" {...register("newItemCost")} />
               </div>
               <LineDiscountInput value={lineDiscount} onChange={setLineDiscount} />
+              <LineTaxInput value={lineTaxDraft} onChange={setLineTaxDraft} />
               <ExtraFieldInputs
                 variant={pickedVariant}
                 side="purchase"
@@ -523,8 +537,8 @@ const CreatePurchaseInvoice = () => {
                 onChange={setLineAnswers}
                 onEnter={() => addItem(watch("newItemProduct"), parseInt(String(watch("newItemQuantity") || 0)), parseFloat(String(watch("newItemCost") || 0.0)))}
               />
-              {/* Placed in row 1, column 6, but last in the page: Tab reaches it after the extra fields. */}
-              <div className="col-start-6 row-start-1">
+              {/* Placed in row 1, column 7, but last in the page: Tab reaches it after the extra fields. */}
+              <div className="col-start-7 row-start-1">
                 <Button
                   type="button"
                   onClick={() =>
@@ -536,11 +550,11 @@ const CreatePurchaseInvoice = () => {
                 </Button>
               </div>
             </div>
-            <InvoiceItemsTable showDiscount={anyLineDiscount} columns={ITEM_COLUMNS} rows={[]} headerOnly />
+            <InvoiceItemsTable showDiscount={anyLineDiscount} showTax={anyLineTax} columns={ITEM_COLUMNS} rows={[]} headerOnly />
           </>
         }
       >
-        <InvoiceItemsTable showDiscount={anyLineDiscount}
+        <InvoiceItemsTable showDiscount={anyLineDiscount} showTax={anyLineTax}
           rowsOnly
           columns={ITEM_COLUMNS}
           emptyText="No items yet. Pick a product above to add the first one."
@@ -553,6 +567,7 @@ const CreatePurchaseInvoice = () => {
               item.quantity,
               Number(item.unit_cost).toLocaleString(),
               formatLineDiscount(item.discount),
+              formatLineTax(item.tax),
               Number(item.total).toLocaleString(),
             ],
             actions: (
