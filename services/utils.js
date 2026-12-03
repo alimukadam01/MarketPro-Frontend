@@ -497,6 +497,22 @@ export const AccountTypeMap = {
 export const formatCurrency = (amount) =>
   `PKR ${Number(amount || 0).toLocaleString()}`;
 
+// A unit cost: always 2 decimals (fix plan 5.4 stores costs at 2 dp).
+export const formatUnitCost = (amount) =>
+  amount === null || amount === undefined
+    ? "—"
+    : Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Cost history row types (inventory/costing.py) and their badge colours.
+export const CostEntryTypeMap = {
+  opening: { label: "Opening", color: "bg-slate-100 text-slate-700" },
+  purchase: { label: "Bought", color: "bg-green-100 text-green-700" },
+  return: { label: "Returned to stock", color: "bg-blue-100 text-blue-700" },
+  sale: { label: "Sold", color: "bg-orange-100 text-orange-700" },
+  count: { label: "Stock count", color: "bg-purple-100 text-purple-700" },
+  edit: { label: "Cost edited", color: "bg-yellow-100 text-yellow-800" },
+};
+
 export const formatAccountOption = (account) => {
   const label = `${account.name} (${AccountTypeMap[account.type] || account.type})`;
   if (account.balance === undefined || account.balance === null) return label;
@@ -919,7 +935,7 @@ export function transformInventoryItem(data) {
     id: data.id,
     product: data.product && `${data.product.base.name} (${data.product.name})`,
     quantity: data.quantity,
-    unit_cost: formatCurrency(data.unit_cost),
+    unit_cost: `PKR ${formatUnitCost(data.unit_cost)}`,
     unit_price: formatCurrency(data.unit_price),
     reorder_level: data.reorder_level,
     last_updated: formatDate(data.updated_at),

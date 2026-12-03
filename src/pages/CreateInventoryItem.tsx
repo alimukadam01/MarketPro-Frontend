@@ -534,8 +534,8 @@ const CreateInventoryItem = () => {
                                         <Input id="newItemQuantity" type="number" {...register("newItemQuantity")} />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label htmlFor="unit_cost">Unit Cost</Label>
-                                        <Input id="unit_cost" type="number" {...register("unit_cost")} />
+                                        <Label htmlFor="unit_cost">Opening cost</Label>
+                                        <Input id="unit_cost" type="number" step="0.01" {...register("unit_cost")} />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="unit_price">Unit Price</Label>

@@ -1269,6 +1269,30 @@ export const getInventoryMovementsAfter = async (token, businessId, itemId, date
   }
 };
 
+// A stock row's cost history, newest first (fix plan 5.4). Accounting data:
+// a 403 without accounting access. { count, average_cost, results } or null.
+export const getInventoryCostHistory = async (token, businessId, itemId, offset = 0, limit = 50) => {
+  try {
+    const res = await apiClient.get(
+      `/inventory/${businessId}/items/${itemId}/cost-history/`,
+      {
+        headers: {
+          Authorization: token,
+        },
+        params: { offset, limit },
+      },
+    );
+    if (res.status === 200) {
+      return res.data;
+    }
+    console.log("Error fetching the cost history.");
+    return null;
+  } catch (error) {
+    console.log("Error fetching the cost history: ", error);
+    return null;
+  }
+};
+
 export const postInventoryItem = async (token, businessId, itemData) => {
   try {
     const res = await apiClient.post(

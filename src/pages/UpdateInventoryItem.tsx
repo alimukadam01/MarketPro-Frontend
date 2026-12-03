@@ -25,6 +25,7 @@ import DynamicBreadCrumb from "@/components/layout/DynamicBreadCrumb";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { usePending } from "@/hooks/use-pending";
 import { Spinner } from "@/components/ui/spinner";
+import CostHistory from "@/components/ui/cost-history";
 
 const UpdateInventoryItem = () => {
   const { pending, run } = usePending();
@@ -44,7 +45,9 @@ const UpdateInventoryItem = () => {
     const [movements, setMovements] = useState(null)
     const [carryForward, setCarryForward] = useState(false)
     const [locations, setLocations] = useState([])
-    const { token } = useAuth()
+    const { token, getPermissions } = useAuth()
+    // The cost history is accounting data (fix plan 5.4, D3).
+    const hasAccounting = !!getPermissions("accounting")?.["view"]
     const businessId = localStorage.getItem("mp-business-id")
     const navigate = useNavigate()
     const location = useLocation()
@@ -223,7 +226,7 @@ const UpdateInventoryItem = () => {
                     {/* Breadcrumb */}
                     <DynamicBreadCrumb />
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-start gap-12">
 
                         <form onSubmit={handleSubmit(run(onInventoryItemUpdate))} className="flex flex-row w-[48%] gap-12">
 
@@ -272,8 +275,8 @@ const UpdateInventoryItem = () => {
                                         <Input id="quantity" type="number" {...register("quantity")} />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label htmlFor="unit_cost">Unit Cost</Label>
-                                        <Input id="unit_cost" type="number" {...register("unit_cost")} />
+                                        <Label htmlFor="unit_cost">Avg. cost</Label>
+                                        <Input id="unit_cost" type="number" step="0.01" {...register("unit_cost")} />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="unit_price">Unit Price</Label>
@@ -285,6 +288,10 @@ const UpdateInventoryItem = () => {
                                     </div>
                                 </div>
 
+
+                                <p className="-mt-4 mb-6 text-xs text-muted-foreground">
+                                    Avg. cost is the average of the purchases. Changing it is recorded as "Cost edited" in the cost history, and later purchases average in from it.
+                                </p>
 
                                 {/* Editable only with a new quantity: the date says when that
                                     figure was counted. Today or earlier, never later. */}
@@ -359,6 +366,13 @@ const UpdateInventoryItem = () => {
                                 </div>
                             </div>
                         </form>
+
+                        {/* The empty right half holds the cost history (fix plan 5.4). */}
+                        {hasAccounting && item_id && (
+                            <div className="flex-1 min-w-0">
+                                <CostHistory token={token} businessId={businessId} itemId={item_id} />
+                            </div>
+                        )}
                     </div>
                 </main>
             </div>
