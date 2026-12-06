@@ -475,7 +475,15 @@ const CreateReturnedItem = () => {
                                 )}
                             </div>
                             <div className="flex-1 min-w-0 space-y-1">
-                                <Label htmlFor="unit_price">Price per unit</Label>
+                                {/* A plain label line, as in the columns beside it, so the fields line up; the return value sits on its right. */}
+                                <div className="relative">
+                                    <Label htmlFor="unit_price">Price per unit</Label>
+                                    {value !== null && (
+                                        <span className="absolute right-0 top-1/2 -translate-y-1/2 whitespace-nowrap text-xs text-muted-foreground">
+                                            Return value: <span className="font-semibold text-foreground">PKR {money(value)}</span>
+                                        </span>
+                                    )}
+                                </div>
                                 {line ? (
                                     <>
                                         <Input id="unit_price" value={money(line.unit_value)} readOnly disabled />
@@ -540,12 +548,6 @@ const CreateReturnedItem = () => {
                                 </div>
                             )}
                         </div>
-
-                        {value !== null && (
-                            <div className="text-sm">
-                                Return value: <span className="font-semibold">PKR {money(value)}</span>
-                            </div>
-                        )}
 
                         <div className="space-y-1">
                             <Label htmlFor="reason">Notes</Label>
