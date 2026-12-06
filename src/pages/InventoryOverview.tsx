@@ -448,7 +448,7 @@ const InventoryOverview = () => {
                 </SheetDescription>
               </SheetHeader>
               {historyOpen && selectedRows.length === 1 && (
-                <CostHistory token={token} businessId={businessId} itemId={selectedRows[0]} />
+                <CostHistory token={token} businessId={businessId} itemId={selectedRows[0]} showTitle={false} />
               )}
             </SheetContent>
           </Sheet>

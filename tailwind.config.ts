@@ -32,6 +32,9 @@ export default {
 	// src/pages/InventoryOverview.tsx.
 	"grid-cols-[48px_512px_1fr_1fr_1fr_1fr_1fr_1fr]",
 	"grid-cols-[48px_512px_1fr]",
+	// Cost history (Update Inventory Item, Inventory side panel): 7 tracks. Kept in
+	// step with COLS_CONFIG in src/components/ui/cost-history.jsx.
+	"grid-cols-[48px_88px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]",
 	"grid-cols-[48px_1fr_1fr_1fr_1fr_512px]",
     "border-2",
     "border-2",
