@@ -40,6 +40,10 @@ const ALL_MODULES = [
   { key: "products",       label: "Products" },
   { key: "customers",      label: "Customers" },
   { key: "suppliers",      label: "Suppliers" },
+  // The People screen (customers, suppliers, lenders, borrowers as one
+  // person). core/access_config.py has had it since the People module; without
+  // this row no admin could grant it, so people.delete stayed off for everyone.
+  { key: "people",         label: "People" },
   { key: "locations",      label: "Locations" },
   { key: "expenses",       label: "Expenses" },
   { key: "projects",       label: "Projects" },

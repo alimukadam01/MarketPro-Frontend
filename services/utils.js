@@ -497,6 +497,22 @@ export const AccountTypeMap = {
 export const formatCurrency = (amount) =>
   `PKR ${Number(amount || 0).toLocaleString()}`;
 
+// A unit cost: always 2 decimals (fix plan 5.4 stores costs at 2 dp).
+export const formatUnitCost = (amount) =>
+  amount === null || amount === undefined
+    ? "—"
+    : Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Cost history row types (inventory/costing.py) and their badge colours.
+export const CostEntryTypeMap = {
+  opening: { label: "Opening", color: "bg-slate-100 text-slate-700" },
+  purchase: { label: "Bought", color: "bg-green-100 text-green-700" },
+  return: { label: "Returned to stock", color: "bg-blue-100 text-blue-700" },
+  sale: { label: "Sold", color: "bg-orange-100 text-orange-700" },
+  count: { label: "Stock count", color: "bg-purple-100 text-purple-700" },
+  edit: { label: "Cost edited", color: "bg-yellow-100 text-yellow-800" },
+};
+
 export const formatAccountOption = (account) => {
   const label = `${account.name} (${AccountTypeMap[account.type] || account.type})`;
   if (account.balance === undefined || account.balance === null) return label;
@@ -919,7 +935,7 @@ export function transformInventoryItem(data) {
     id: data.id,
     product: data.product && `${data.product.base.name} (${data.product.name})`,
     quantity: data.quantity,
-    unit_cost: formatCurrency(data.unit_cost),
+    unit_cost: `PKR ${formatUnitCost(data.unit_cost)}`,
     unit_price: formatCurrency(data.unit_price),
     reorder_level: data.reorder_level,
     last_updated: formatDate(data.updated_at),
@@ -977,18 +993,31 @@ export function transformCustomer(data) {
   };
 }
 
+// A return as the Returned Items list shows it (fix plan 6.3). A return from
+// an invoice and one without share the same row: the product, customer and
+// invoice are read off the return itself, so invoice_item may be null.
 export function transformReturnedItem(data) {
-  const invoice_no = data.invoice_item.sales_invoice.invoice_number;
-  const sales_invoice = data.invoice_item.sales_invoice.id;
+  const invoice = data.sales_invoice;
+  const product = data.product || data.invoice_item?.product;
+  const productName = product
+    ? (product.base?.name ? `${product.base.name} (${product.name})` : product.name)
+    : "-";
+  const money = (value) => value === null || value === undefined
+    ? "-"
+    : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
   return {
     id: data.id,
-    sales_invoice: invoice_no ? invoice_no : `Sales Invoice (${sales_invoice})`,
-    invoice_no: data.invoice_item.sales_invoice.invoice_no,
-    invoice_date: formatDate(data.invoice_item.sales_invoice.date_issued),
-    product: `${data.invoice_item.product.base.name} (${data.invoice_item.product.name})`,
+    sales_invoice: invoice
+      ? (invoice.invoice_number || `Sales Invoice (${invoice.id})`)
+      : "No invoice",
+    customer: data.customer_name || "-",
+    product: productName,
     quantity: data.quantity,
-    returned_at: formatDate(data.created_at),
+    value: money(data.value),
+    cash_back: money(data.cash_back),
+    invoice_date: invoice ? formatDate(invoice.date_issued) : "-",
+    returned_at: formatDate(data.return_date || data.created_at),
     return_type: data.return_type ? ReturnTypeMap[data.return_type] : "None",
   };
 }

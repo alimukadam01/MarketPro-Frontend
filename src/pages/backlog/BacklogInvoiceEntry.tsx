@@ -188,6 +188,8 @@ export default function BacklogInvoiceEntry({
   const [discount, setDiscount] = useState("0");
   const [discountType, setDiscountType] = useState("amount");
   const [tax, setTax] = useState("0");
+  // Which tax rule a saved sale was made under (fix plan 5.3).
+  const [taxAfterDiscount, setTaxAfterDiscount] = useState(true);
   const [taxType, setTaxType] = useState("percentage");
   const [notes, setNotes] = useState("");
   const [project, setProject] = useState<Picked>(null);
@@ -255,6 +257,7 @@ export default function BacklogInvoiceEntry({
         setNotes(values.notes || "");
         setProject(values.project ? { id: values.project.id, label: values.project.label } : null);
         setCharges(values.extra_charges || []);
+        setTaxAfterDiscount(values.tax_after_discount !== false);
         setLines((values.lines || []).map(savedLine));
         setSavedPayments(values.payments || []);
       } catch (error) {
@@ -281,7 +284,10 @@ export default function BacklogInvoiceEntry({
   const discountValue = parseFloat(discount) || 0;
   const taxValue = parseFloat(tax) || 0;
   const discountAmount = isSales ? (discountType === "percentage" ? (subtotal * discountValue) / 100 : discountValue) : 0;
-  const taxAmount = taxType === "percentage" ? (subtotal * taxValue) / 100 : taxValue;
+  // A percentage tax after the invoice's discount on a sale, unless the saved
+  // invoice was made under the old rule (fix plan 5.3).
+  const taxable = isSales && taxAfterDiscount ? subtotal - discountAmount : subtotal;
+  const taxAmount = taxType === "percentage" ? (taxable * taxValue) / 100 : taxValue;
   const chargesTotal = isSales ? charges.reduce((sum, c) => sum + (parseFloat(String(c?.amount)) || 0), 0) : 0;
   // A purchase line's own tax, on the line before its discount; the
   // invoice's tax above is on the subtotal, not on it.

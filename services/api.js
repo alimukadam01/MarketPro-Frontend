@@ -1029,36 +1029,31 @@ export const bulkDeleteSalesInvoice = async (token, invoiceIds) => {
   }
 };
 
-export const returnSalesInvoiceItem = async (
-  token,
-  invoiceId,
-  itemId,
-  quantity,
-  reason,
-) => {
+/**
+ * The Return Item popup on an invoice line (fix plan 6.3): { quantity,
+ * return_date, reason, is_damaged }. Returns { ok, error }, so a refused
+ * return says why - "At most 2 of this line can still be returned".
+ */
+export const returnSalesInvoiceItem = async (token, invoiceId, itemId, data) => {
   try {
     const res = await apiClient.post(
       `sales-invoices/${invoiceId}/items/${itemId}/return/`,
-      {
-        quantity: quantity,
-        reason: reason,
-      },
+      data,
       {
         headers: {
           Authorization: token,
         },
       },
     );
-
-    if (res.status == 200) {
-      return true;
-    } else {
-      console.log("error returning item.");
-      return false;
-    }
+    return res.status === 200
+      ? { ok: true, error: null }
+      : { ok: false, error: "There was an error returning the item. Try again." };
   } catch (error) {
     console.log("error returning item: ", error);
-    return false;
+    return {
+      ok: false,
+      error: firstFieldError(error, "There was an error returning the item. Try again."),
+    };
   }
 };
 
@@ -1269,6 +1264,30 @@ export const getInventoryMovementsAfter = async (token, businessId, itemId, date
   }
 };
 
+// A stock row's cost history, newest first (fix plan 5.4). Accounting data:
+// a 403 without accounting access. { count, average_cost, results } or null.
+export const getInventoryCostHistory = async (token, businessId, itemId, offset = 0, limit = 50) => {
+  try {
+    const res = await apiClient.get(
+      `/inventory/${businessId}/items/${itemId}/cost-history/`,
+      {
+        headers: {
+          Authorization: token,
+        },
+        params: { offset, limit },
+      },
+    );
+    if (res.status === 200) {
+      return res.data;
+    }
+    console.log("Error fetching the cost history.");
+    return null;
+  } catch (error) {
+    console.log("Error fetching the cost history: ", error);
+    return null;
+  }
+};
+
 export const postInventoryItem = async (token, businessId, itemData) => {
   try {
     const res = await apiClient.post(
@@ -1365,49 +1384,40 @@ export const bulkDeleteInventoryItems = async (token, businessId, itemIds) => {
 
 export const returnedItemsAPIPackage = new APIPackage("returned-items");
 
-export const returnReturnedItemToSalesInvoice = async (token, itemId) => {
+// A return's own calls answer { ok, data, error }: the server says why it
+// refused one (a quantity over the cap, a date before the invoice, a field
+// that can no longer change), and the screens show that.
+const returnedItemCall = async (method, url, token, data, fallback) => {
   try {
-    const res = await apiClient.post(
-      `/returned-items/${itemId}/sales-invoice-return/`,
-      null,
-      {
-        headers: {
-          Authorization: token,
-        },
-      },
-    );
-    if (res.status === 200) {
-      return true;
-    }
-    console.log(res.data.detail);
-    return false;
+    const res = await apiClient.request({
+      method, url, data, headers: { Authorization: token },
+    });
+    return { ok: true, data: res.data, error: null };
   } catch (error) {
-    console.log(error);
-    return false;
+    console.log(`Error calling ${url}:`, error);
+    return { ok: false, data: null, error: firstFieldError(error, fallback) };
   }
 };
 
-export const returnReturnedItemToInventory = async (token, itemId) => {
-  try {
-    const res = await apiClient.post(
-      `/returned-items/${itemId}/inventory-return/`,
-      null,
-      {
-        headers: {
-          Authorization: token,
-        },
-      },
-    );
-    if (res.status === 200) {
-      return true;
-    }
-    console.log(res.data.detail);
-    return false;
-  } catch (error) {
-    console.log(error);
-    return false;
-  }
-};
+/**
+ * The Create form on the Returned Items page (fix plan 6.3): one product, with
+ * or without an invoice line or a customer. { invoice_item?, product?,
+ * customer?, quantity, return_date, unit_price?, reason, is_damaged,
+ * cash_back, account? }.
+ */
+export const createReturnedItem = (token, data) =>
+  returnedItemCall("post", "/returned-items/", token, data, "Failed to save the return.");
+
+export const updateReturnedItem = (token, id, data) =>
+  returnedItemCall("patch", `/returned-items/${id}/`, token, data, "Failed to update the return.");
+
+export const returnReturnedItemToSalesInvoice = (token, itemId) =>
+  returnedItemCall("post", `/returned-items/${itemId}/sales-invoice-return/`, token, null,
+    "Failed to add back item.");
+
+export const returnReturnedItemToInventory = (token, itemId) =>
+  returnedItemCall("post", `/returned-items/${itemId}/inventory-return/`, token, null,
+    "Failed to restock item.");
 
 // Purchase Quotations Endpoints
 

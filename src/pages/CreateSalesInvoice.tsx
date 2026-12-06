@@ -148,7 +148,9 @@ const CreateSalesInvoice = () => {
   const [discountType, setDiscountType] = useState("percentage")
   const [taxType, setTaxType] = useState("percentage")
   const discountAmount = discountType === "percentage" ? (subtotal * discount) / 100 : discount
-  const taxAmount = taxType === "percentage" ? (subtotal * tax) / 100 : tax
+  // A percentage tax is charged on the price after the invoice's discount
+  // (fix plan 5.3), as SalesInvoice.adjust_totals does for a new invoice.
+  const taxAmount = taxType === "percentage" ? ((subtotal - discountAmount) * tax) / 100 : tax
 
   // Charges are added after the tax and are not part of the subtotal, matching
   // SalesInvoice.adjust_totals - so a percentage tax is never charged on a

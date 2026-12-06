@@ -253,7 +253,12 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
     entry?.type === "percentage" ? ` (${entry.value}%)` : ""
 
   const discountAmount = modifierAmount(invoice.discount)
-  const taxAmount = modifierAmount(invoice.tax)
+  // The tax as adjust_totals worked it out (fix plan 5.1, 5.3): after the
+  // discount on a new invoice, before it on an old one. Worked out here only
+  // if the server has not sent it.
+  const taxAmount = invoice.tax_total != null
+    ? Number(invoice.tax_total)
+    : modifierAmount(invoice.tax)
 
   // Printed one per line rather than as a single "Charges" figure: a customer
   // asked to pay a delivery fee should see that is what it is. The rows are
