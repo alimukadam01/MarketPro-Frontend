@@ -17,10 +17,12 @@ import {
   getTotalItemsNotInInventory,
   getTotalRestocksReq
 } from "../../services/api";
-import { Eye, ArrowLeft, Plus, Filter, Edit, Trash2, Lock } from "lucide-react";
+import { Eye, ArrowLeft, Plus, Filter, Edit, Trash2, Lock, History } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Spinner } from "@/components/ui/spinner";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import CostHistory from "@/components/ui/cost-history";
 import { SearchField } from "@/components/ui/search-field";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
 import { useListQuery } from "@/hooks/use-period";
@@ -45,7 +47,7 @@ const cols = [
   // On hand and reserved are not shown: the server keeps on hand equal to
   // the quantity, and nothing reserves stock yet.
   { key: "quantity", label: "Quantity" },
-  { key: "unit_cost", label: "Unit Cost" },
+  { key: "unit_cost", label: "Avg. Cost" },
   { key: "unit_price", label: "Unit Price" },
   { key: "reorder_level", label: "Reorder Level" },
   { key: "last_updated", label: "Last Updated" },
@@ -88,6 +90,10 @@ const InventoryOverview = () => {
   const { token } = useAuth() || null
   const { getPermissions, user } = useAuth()
   const permissions = getPermissions("inventory")
+  // The cost history is accounting data (fix plan 5.4, D3): its own button,
+  // so an accountant without inventory edit can still read it.
+  const hasAccounting = !!getPermissions("accounting")?.["view"]
+  const [historyOpen, setHistoryOpen] = useState(false)
   // The search and the filters, kept together so one never drops the other.
   const listQuery = useListQuery()
   // How many filters are on, for the Filter button.
@@ -396,6 +402,10 @@ const InventoryOverview = () => {
                   {permissions["edit"] ? <Edit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   <span>View/Update</span>
                 </Button>
+                <Button variant="outline" size="sm" className="flex items-center space-x-2" disabled={selectedRows.length !== 1 || !hasAccounting} onClick={() => setHistoryOpen(true)}>
+                  {hasAccounting ? <History className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  <span>Cost History</span>
+                </Button>
                 <Button variant="outline" size="sm" className="flex items-center space-x-2" onClick={handleDeletion} disabled={deleting || selectedRows.length === 0 || !permissions["delete"]}>
                   {deleting ? <Spinner size={16} /> : permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   <span>Delete</span>
@@ -428,6 +438,20 @@ const InventoryOverview = () => {
             />
           ) : null}
           </div>
+
+          <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+              <SheetHeader className="mb-4">
+                <SheetTitle>Cost history</SheetTitle>
+                <SheetDescription>
+                  {inventoryData?.find((row) => row.id === selectedRows[0])?.product || "Inventory item"}: every purchase, sale, count and cost edit, newest first.
+                </SheetDescription>
+              </SheetHeader>
+              {historyOpen && selectedRows.length === 1 && (
+                <CostHistory token={token} businessId={businessId} itemId={selectedRows[0]} />
+              )}
+            </SheetContent>
+          </Sheet>
 
           <CustomFilter
             title="Filter Inventory Items"
