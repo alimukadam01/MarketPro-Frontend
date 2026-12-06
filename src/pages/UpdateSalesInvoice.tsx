@@ -69,6 +69,9 @@ type SalesInvoiceFormItem = {
   extra_fields_display?: { label: string, value: string | number }[]
   discount?: { type?: string, value?: number }
   returned_quantity?: number
+  // Units still open to a return: less old-rule returns and newer ones not
+  // added back (fix plan 6.3).
+  returnable_quantity?: number
 }
 
 /**
@@ -198,6 +201,8 @@ const UpdateSalesInvoice = () => {
   // The add-line row's extra-field answers and discount (plans/product-extra-fields.md).
   const [lineAnswers, setLineAnswers] = useState<Record<string, string>>({})
   const [lineDiscount, setLineDiscount] = useState<LineDiscountDraft>(EMPTY_LINE_DISCOUNT)
+  // Which tax rule the saved invoice was made under (fix plan 5.3).
+  const [taxAfterDiscount, setTaxAfterDiscount] = useState(true)
 
   // Each line is already after its own discount; the gross beside it gives
   // the Line discounts row.
@@ -208,7 +213,10 @@ const UpdateSalesInvoice = () => {
     .filter(item => !item.is_returned)
     .reduce((sum, item) => sum + Number(item.quantity) * Number(item.unit_price), 0) - subtotal
   const discountAmount = discountType === "percentage" ? (subtotal * discount) / 100 : discount
-  const taxAmount = taxType === "percentage" ? (subtotal * tax) / 100 : tax
+  // A percentage tax after the discount, or before it on an invoice made
+  // under the old rule (fix plan 5.3) - the server's flag decides.
+  const taxable = taxAfterDiscount ? subtotal - discountAmount : subtotal
+  const taxAmount = taxType === "percentage" ? (taxable * tax) / 100 : tax
 
   // After the tax and outside the subtotal, matching SalesInvoice.adjust_totals.
   const extraCharges = watch("extra_charges") || []
@@ -405,7 +413,10 @@ const UpdateSalesInvoice = () => {
       projects,
       amount_paid,
       invoice_items,
+      tax_after_discount,
     } = data
+
+    setTaxAfterDiscount(tax_after_discount !== false)
 
     reset({
       invoice_number: invoice_number || "",
@@ -438,6 +449,7 @@ const UpdateSalesInvoice = () => {
         extra_fields_display: item.extra_fields_display || [],
         discount: item.discount || { type: "percentage", value: 0 },
         returned_quantity: item.returned_quantity || 0,
+        returnable_quantity: item.returnable_quantity ?? item.net_quantity ?? 0,
       })),
       amount_paid: amount_paid || 0,
       newItemProduct: "",
@@ -829,6 +841,7 @@ const UpdateSalesInvoice = () => {
           {returningItem && <ReturnItem
             invoiceId={invoice_id}
             invoiceItem={returningItem}
+            invoiceDate={watch("date_issued")}
             open={returnItemWindowOpen}
             setOpen={(open) => {
               setReturnItemWindowOpen(open)
@@ -919,7 +932,7 @@ const UpdateSalesInvoice = () => {
             ],
             actions: (
               <>
-                <RowAction label="Return item" tone="primary" disabled={item.is_returned} onClick={() => handleReturnClick(item)}>
+                <RowAction label="Return item" tone="primary" disabled={item.is_returned || Number(item.returnable_quantity ?? 0) <= 0} onClick={() => handleReturnClick(item)}>
                   <Undo2 className="h-5 w-5" />
                 </RowAction>
                 <RowAction label="Delete item" disabled={item.is_returned} onClick={() => handleDeleteItem(item.id)}>

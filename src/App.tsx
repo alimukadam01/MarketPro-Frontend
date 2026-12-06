@@ -41,6 +41,7 @@ import Locations from "./pages/Locations";
 import CreateLocation from "./pages/CreateLocation";
 import UpdateLocation from "./pages/UpdateLocation";
 import ReturnedItems from "./pages/ReturnedItems";
+import CreateReturnedItem from "./pages/CreateReturnedItem";
 import UpdateReturnedItem from "./pages/UpdateReturnedItem";
 import Expenses from "./pages/Expenses";
 import CreateExpense from "./pages/CreateExpense";
@@ -129,6 +130,7 @@ const App = () => {
 
           {/* Returned Items */}
           <Route path="/returned-items" element={<ProtectedRoute module="returned_items"><ReturnedItems /></ProtectedRoute>} />
+          <Route path="/returned-items/create-returned-item" element={<ProtectedRoute module="returned_items" action="create"><CreateReturnedItem /></ProtectedRoute>} />
           <Route path="/returned-items/update-returned-item" element={<ProtectedRoute module="returned_items" action="edit"><UpdateReturnedItem /></ProtectedRoute>} />
 
           {/* Projects */}
