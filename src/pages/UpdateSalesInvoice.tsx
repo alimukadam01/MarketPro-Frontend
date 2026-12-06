@@ -69,6 +69,9 @@ type SalesInvoiceFormItem = {
   extra_fields_display?: { label: string, value: string | number }[]
   discount?: { type?: string, value?: number }
   returned_quantity?: number
+  // Units still open to a return: less old-rule returns and newer ones not
+  // added back (fix plan 6.3).
+  returnable_quantity?: number
 }
 
 /**
@@ -446,6 +449,7 @@ const UpdateSalesInvoice = () => {
         extra_fields_display: item.extra_fields_display || [],
         discount: item.discount || { type: "percentage", value: 0 },
         returned_quantity: item.returned_quantity || 0,
+        returnable_quantity: item.returnable_quantity ?? item.net_quantity ?? 0,
       })),
       amount_paid: amount_paid || 0,
       newItemProduct: "",
@@ -837,6 +841,7 @@ const UpdateSalesInvoice = () => {
           {returningItem && <ReturnItem
             invoiceId={invoice_id}
             invoiceItem={returningItem}
+            invoiceDate={watch("date_issued")}
             open={returnItemWindowOpen}
             setOpen={(open) => {
               setReturnItemWindowOpen(open)
@@ -927,7 +932,7 @@ const UpdateSalesInvoice = () => {
             ],
             actions: (
               <>
-                <RowAction label="Return item" tone="primary" disabled={item.is_returned} onClick={() => handleReturnClick(item)}>
+                <RowAction label="Return item" tone="primary" disabled={item.is_returned || Number(item.returnable_quantity ?? 0) <= 0} onClick={() => handleReturnClick(item)}>
                   <Undo2 className="h-5 w-5" />
                 </RowAction>
                 <RowAction label="Delete item" disabled={item.is_returned} onClick={() => handleDeleteItem(item.id)}>

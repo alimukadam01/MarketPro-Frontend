@@ -306,9 +306,16 @@ const BookOfBusiness = () => {
                                 <MetricCard
                                     title="Profit (estimated)"
                                     value={formatCurrency(summary?.profit?.profit)}
-                                    hint={summary?.profit?.sales_tax
-                                        ? `${hint ? `${hint} · ` : ""}excludes ${formatCurrency(summary.profit.sales_tax)} sales tax`
-                                        : hint}
+                                    // Returns come off profit in the month they came back (fix plan 6.1).
+                                    hint={[
+                                        hint,
+                                        summary?.profit?.sales_returns
+                                            ? `after ${formatCurrency(summary.profit.sales_returns)} sales returns`
+                                            : null,
+                                        summary?.profit?.sales_tax
+                                            ? `excludes ${formatCurrency(summary.profit.sales_tax)} sales tax`
+                                            : null,
+                                    ].filter(Boolean).join(" · ") || undefined}
                                     loading={summaryLoading}
                                     error={summaryFailed}
                                     valueLoading={refreshing}

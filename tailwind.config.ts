@@ -24,7 +24,9 @@ export default {
 	"grid-cols-[48px_120px_240px_96px_1fr_1fr_96px_96px_56px_80px_1fr_1fr_1fr]",
 	"grid-cols-[48px_240px_1fr_1fr_1fr_1fr_1fr_1fr_1fr_1fr]",
 	"grid-cols-[48px_240px_1fr_1fr_1fr_1fr_1fr_1fr_1fr]",
-	"grid-cols-[48px_120px_512px_1fr_1fr_1fr_1fr]",
+	// Returned items listing: 10 tracks (fix plan 6.3). Kept in step with
+	// COLS_CONFIG in src/pages/ReturnedItems.tsx.
+	"grid-cols-[48px_120px_1fr_240px_72px_96px_96px_1fr_1fr_1fr]",
 	// Inventory listing: 8 tracks (On Hand and Reserved dropped), the last
 	// being "Counted". Kept in step with colsConfig in
 	// src/pages/InventoryOverview.tsx.

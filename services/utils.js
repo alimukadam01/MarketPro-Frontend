@@ -993,18 +993,31 @@ export function transformCustomer(data) {
   };
 }
 
+// A return as the Returned Items list shows it (fix plan 6.3). A return from
+// an invoice and one without share the same row: the product, customer and
+// invoice are read off the return itself, so invoice_item may be null.
 export function transformReturnedItem(data) {
-  const invoice_no = data.invoice_item.sales_invoice.invoice_number;
-  const sales_invoice = data.invoice_item.sales_invoice.id;
+  const invoice = data.sales_invoice;
+  const product = data.product || data.invoice_item?.product;
+  const productName = product
+    ? (product.base?.name ? `${product.base.name} (${product.name})` : product.name)
+    : "-";
+  const money = (value) => value === null || value === undefined
+    ? "-"
+    : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
   return {
     id: data.id,
-    sales_invoice: invoice_no ? invoice_no : `Sales Invoice (${sales_invoice})`,
-    invoice_no: data.invoice_item.sales_invoice.invoice_no,
-    invoice_date: formatDate(data.invoice_item.sales_invoice.date_issued),
-    product: `${data.invoice_item.product.base.name} (${data.invoice_item.product.name})`,
+    sales_invoice: invoice
+      ? (invoice.invoice_number || `Sales Invoice (${invoice.id})`)
+      : "No invoice",
+    customer: data.customer_name || "-",
+    product: productName,
     quantity: data.quantity,
-    returned_at: formatDate(data.created_at),
+    value: money(data.value),
+    cash_back: money(data.cash_back),
+    invoice_date: invoice ? formatDate(invoice.date_issued) : "-",
+    returned_at: formatDate(data.return_date || data.created_at),
     return_type: data.return_type ? ReturnTypeMap[data.return_type] : "None",
   };
 }

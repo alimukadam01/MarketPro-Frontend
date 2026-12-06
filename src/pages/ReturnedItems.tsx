@@ -28,6 +28,7 @@ import {
   Filter,
   Undo2,
   Lock,
+  Plus,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -40,24 +41,40 @@ import { useFilterOptions } from "@/hooks/use-filter-options";
 
 //v2 idea: create an endpoint that serves these 2 arrays individually for each client.
 
+// A return from an invoice and one without share a row (fix plan 6.3): the
+// invoice reads "No invoice" on the second kind. Value is the return's
+// quantity at its price, after discounts and without tax.
 const cols = [
   { key: "id", label: "ID" },
   { key: "sales_invoice", label: "Sales Invoice" },
+  { key: "customer", label: "Customer" },
   { key: "product", label: "Product" },
   { key: "quantity", label: "Quantity" },
+  { key: "value", label: "Value" },
+  { key: "cash_back", label: "Cash back" },
   { key: "invoice_date", label: "Invoice Dated At" },
   { key: "returned_at", label: "Returned At" },
   { key: "return_type", label: "Added Back To" },
 ];
 
+// Kept in step with the safelist entry in tailwind.config.ts: DataTable
+// builds the class from this, so a value missing there loses its grid.
+const COLS_CONFIG = "[48px_120px_1fr_240px_72px_96px_96px_1fr_1fr_1fr]";
+
 // The return date is the page's period switch.
 const filter_fields_template = {
   invoice_number: "",
+  kind: "",
   product: "",
   customer: "",
   return_type: "",
   is_damaged: "",
 };
+
+const kind_options = [
+  { value: "invoice", label: "From an invoice" },
+  { value: "no_invoice", label: "No invoice" },
+];
 
 const return_type_options = Object.entries(ReturnTypeMap).map(
   ([value, label]) => ({ value, label })
@@ -97,6 +114,12 @@ const ReturnedItems = () => {
       label: "Invoice number",
       type: "text",
       placeholder: "e.g. 7731",
+    },
+    kind: {
+      label: "Invoice",
+      type: "select",
+      options: kind_options,
+      anyLabel: "Any",
     },
     // A product covers all its variants.
     product: {
@@ -175,7 +198,7 @@ const ReturnedItems = () => {
         }
       } catch (error) {
         toast.error("Failed to delete returned items.");
-        console.error(error);
+        console.log(error);
       }
   
     } finally {
@@ -183,34 +206,41 @@ const ReturnedItems = () => {
     }
   }
 
+  // Undoes the return (fix plan 6.3): it stops counting, and a return from
+  // before the release goes back onto its line. A return with no invoice has
+  // nothing to go back to.
   const handleReturnToSalesInvoice = async () => {
     try {
-      const is_returned = await returnReturnedItemToSalesInvoice(token, selectedRows[0]);
-      if (is_returned) {
+      const result = await returnReturnedItemToSalesInvoice(token, selectedRows[0]);
+      if (result.ok) {
         toast.success("Item added back to sales invoice.")
+        fetchReturnedItems()
         return
       }
-      
-      toast.error("Failed to add back item.");
+
+      toast.error(result.error || "Failed to add back item.");
     } catch (error) {
       toast.error("Failed to add back item.");
-      console.error(error);
+      console.log(error);
     }
   }
 
   const handleReturnToInventory = async () => {
     try {
-      const is_returned = await returnReturnedItemToInventory(token, selectedRows[0]);
-      if (is_returned) {
+      const result = await returnReturnedItemToInventory(token, selectedRows[0]);
+      if (result.ok) {
         toast.success("Item restocked")
+        fetchReturnedItems()
         return
       }
-      toast.error("Failed to restock item.");
+      toast.error(result.error || "Failed to restock item.");
     } catch (error) {
       toast.error("Failed to restock item.");
-      console.error(error);
+      console.log(error);
     }
   }
+
+  const selectedReturn = selectedRows.length === 1 ? returnedItemsIdMap[selectedRows[0]] : null
 
   const handleUpdateClick = () => {
     if (selectedRows.length !== 1) return
@@ -234,7 +264,7 @@ const ReturnedItems = () => {
       }
     } catch (error) {
       toast.error("Failed to fetch returned items.");
-      console.error("Error fetching returned items:", error);
+      console.log("Error fetching returned items:", error);
     } finally {
         setLoading(false);
     }
@@ -286,8 +316,8 @@ const ReturnedItems = () => {
                 </div>
               </div>
 
-              {/* Narrows the cards and the table together. A return has no
-                  date of its own, so this goes by when it was recorded. */}
+              {/* Narrows the cards and the table together, by the day the
+                  goods came back (the return date). */}
               <PeriodSwitch
                 label="Period for the cards and the table"
                 options={PAGE_PERIODS}
@@ -357,7 +387,18 @@ const ReturnedItems = () => {
                   variant="outline"
                   size="sm"
                   className="flex items-center space-x-2"
-                  disabled={!!busy || selectedRows.length !== 1 || (selectedRows.length > 0 && returnedItemsIdMap[selectedRows[0]]?.is_returned) || !permissions["edit"]}
+                  disabled={!permissions["create"]}
+                  onClick={() => navigate("/returned-items/create-returned-item")}
+                >
+                  {permissions["create"] ? <Plus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  <span>Create</span>
+                </Button>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex items-center space-x-2"
+                  disabled={!!busy || !selectedReturn || selectedReturn.is_returned || !permissions["edit"]}
                   onClick={run("restock", handleReturnToInventory)}
                 >
                   {busy === "restock" ? <Spinner size={16} /> : <Undo2 className="w-4 h-4" />}
@@ -368,7 +409,8 @@ const ReturnedItems = () => {
                   variant="outline"
                   size="sm"
                   className="flex items-center space-x-2"
-                  disabled={!!busy || selectedRows.length !== 1 || (selectedRows.length > 0 && returnedItemsIdMap[selectedRows[0]]?.is_returned) || !permissions["edit"]}
+                  disabled={!!busy || !selectedReturn || selectedReturn.is_returned || !selectedReturn.invoice_item || !permissions["edit"]}
+                  title={selectedReturn && !selectedReturn.invoice_item ? "This return has no invoice to add it back to." : undefined}
                   onClick={run("reinvoice", handleReturnToSalesInvoice)}
                 >
                   {busy === "reinvoice" ? <Spinner size={16} /> : <Undo2 className="w-4 h-4" />}
@@ -400,7 +442,7 @@ const ReturnedItems = () => {
             </div>
 
             {loading || (returnedItemsData && returnedItemsData.length > 0) ? (
-              <DataTable columns={cols} colsConfig={"[48px_120px_512px_1fr_1fr_1fr_1fr]"} headerOnly />
+              <DataTable columns={cols} colsConfig={COLS_CONFIG} headerOnly />
             ) : null}
           </div>
 
@@ -410,7 +452,7 @@ const ReturnedItems = () => {
               data={permissions["view"] ? returnedItemsData : null}
               selectedRows={selectedRows}
               onRowClick={toggleRowSelection}
-              colsConfig={"[48px_120px_512px_1fr_1fr_1fr_1fr]"}
+              colsConfig={COLS_CONFIG}
               rowsOnly
               loading={loading}
             />
