@@ -553,7 +553,7 @@ const CreateInventoryItem = () => {
                                     creating
                                 />
 
-                                <div className="mb-1 flex min-h-[10rem] flex-1 flex-col space-y-1">
+                                <div className="mb-1 flex min-h-[8rem] flex-1 flex-col space-y-1">
                                     <Label htmlFor="notes">Notes</Label>
                                     <Textarea id="notes" {...register("notes")} placeholder="Add notes here."
                                         className="flex-1 resize-none" />

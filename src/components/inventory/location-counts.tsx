@@ -46,9 +46,11 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
     // quantity and count date sharing the width under Unit Price.
     const READ_ONLY = "bg-muted disabled:opacity-100 disabled:text-foreground";
 
+    // Only the rows scroll: the headings and the total stay put, and the
+    // column gives up height to the notes below it down to nothing (min-h-0).
     return (
-        <div className="mb-6 space-y-2">
-            <div className="grid grid-cols-2 gap-6">
+        <div className="mb-6 flex min-h-0 flex-col gap-2">
+            <div className="grid shrink-0 grid-cols-2 gap-6">
                 <Label>Location</Label>
                 <div className="grid grid-cols-2 gap-2">
                     <Label>Quantity</Label>
@@ -56,6 +58,9 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                 </div>
             </div>
 
+            {/* px-1/-mx-1 and py-1/-my-1: room for a focused field's ring,
+                which a scrolling box would clip. */}
+            <div className="-mx-1 -my-1 min-h-0 space-y-2 overflow-y-auto px-1 py-1">
             {rows.map((row) => {
                 const key = rowKey(row);
                 const count = counts[key];
@@ -97,8 +102,9 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                     </div>
                 );
             })}
+            </div>
 
-            <div className="grid grid-cols-2 gap-6 border-t pt-2 text-sm">
+            <div className="grid shrink-0 grid-cols-2 gap-6 border-t pt-2 text-sm">
                 <span className="font-medium">Total</span>
                 <div className="grid grid-cols-2 gap-2">
                     <span className="px-3 font-semibold">{total}</span>
