@@ -158,7 +158,10 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
         {empty ? (
           <div className="mt-3">{empty}</div>
         ) : (
-          <div className="mt-1.5 min-h-0 space-y-[10px] overflow-y-auto">
+          // thin-scrollbar (index.css). The box reaches 16px past the panel
+          // on the right (10px gap + the 6px bar, always reserved), so the
+          // bar sits beside the rows and they keep the headings' width.
+          <div className="-mr-4 mt-1.5 min-h-0 space-y-[10px] overflow-y-auto pr-[10px] thin-scrollbar [scrollbar-gutter:stable]">
             <DataTable columns={columns} data={rows} colsConfig={COLS_CONFIG} loading={firstLoad} rowsOnly />
             {showMore}
           </div>

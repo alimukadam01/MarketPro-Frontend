@@ -497,7 +497,7 @@ const CreateInventoryItem = () => {
 
                         <form onSubmit={handleSubmit(run(onInventoryItemCreate))} className="flex min-h-0 w-[48%] flex-col">
 
-                            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
+                            <div className="flex min-h-0 flex-1 flex-col px-1">
                                 <h2 className="text-lg font-semibold mb-6">Add Inventory Item</h2>
 
                                 {/* Product and reorder level, then the two prices; under them one
