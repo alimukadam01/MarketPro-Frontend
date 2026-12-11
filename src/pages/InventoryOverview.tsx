@@ -17,7 +17,7 @@ import {
   getTotalItemsNotInInventory,
   getTotalRestocksReq
 } from "../../services/api";
-import { Eye, ArrowLeft, Plus, Filter, Edit, Trash2, Lock, History } from "lucide-react";
+import { Eye, ArrowLeft, Plus, Filter, Edit, Trash2, Lock, History, ArrowLeftRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Spinner } from "@/components/ui/spinner";
@@ -57,7 +57,6 @@ const cols = [
 // Track code is left to the search box.
 const filter_fields_template = {
   product: "",
-  location: "",
   stock_level: "",
   price_min: "",
   price_max: "",
@@ -98,7 +97,7 @@ const InventoryOverview = () => {
   const listQuery = useListQuery()
   // How many filters are on, for the Filter button.
   const [filterCount, setFilterCount] = useState(0)
-  const options = useFilterOptions(token, user, ["products", "locations"])
+  const options = useFilterOptions(token, user, ["products"])
 
   const filter_fields_mapper = {
     // A product covers all its variants.
@@ -111,12 +110,6 @@ const InventoryOverview = () => {
       placeholder: "Any product",
       emptyText: "No products yet.",
       notFoundText: "No product matches that.",
-    },
-    location: {
-      label: "Location",
-      type: "select",
-      options: options.locations,
-      anyLabel: "Any location",
     },
     stock_level: {
       label: "Stock level",
@@ -394,6 +387,10 @@ const InventoryOverview = () => {
 
               {/* Action Icons */}
               <div className="flex items-center space-x-3">
+                <Button variant="outline" size="sm" className="flex items-center space-x-2" disabled={!permissions["view"]} onClick={() => navigate("/inventory/transfers")}>
+                  {permissions["view"] ? <ArrowLeftRight className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  <span>Transfers</span>
+                </Button>
                 <Button variant="outline" size="sm" className="flex items-center space-x-2" disabled={!permissions["create"]} onClick={() => navigate("/inventory/create-item")}>
                   {permissions["create"] ? <Plus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   <span>Create Item</span>

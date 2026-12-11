@@ -25,6 +25,8 @@ import { set } from "date-fns";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { usePending } from "@/hooks/use-pending";
 import { Combobox } from "@/components/ui/combobox";
+import LocationCounts from "@/components/inventory/location-counts";
+import { LocationCount, LocationRow, rowKey, typedQuantity } from "@/components/inventory/location-rows";
 
 const CreateInventoryItem = () => {
   const { pending, run } = usePending();
@@ -38,7 +40,10 @@ const CreateInventoryItem = () => {
     const [newProductVariants, setNewProductVariants] = useState([])
     const [currentAttributes, setCurrentAttributes] = useState({})
     const [units, setUnits] = useState([])
-    const [locations, setLocations] = useState([])
+    // One row per location, the default first, each with its own quantity
+    // and count date. Without a default location, one "All stock" row.
+    const [rows, setRows] = useState<LocationRow[]>([])
+    const [counts, setCounts] = useState<Record<string, LocationCount>>({})
     const { token } = useAuth()
     const businessId = localStorage.getItem("mp-business-id")
     const navigate = useNavigate()
@@ -48,21 +53,14 @@ const CreateInventoryItem = () => {
         defaultValues: {
             product_name: "",
             desc: "",
-            quantity: "0",
             unit: "",
             track_code: "",
             notes: "",
-            location_id: "",
             unit_cost: "0.0",
             unit_price: "0.0",
             reorder_level: "0",
-            // A new stock row's quantity is a count; this says when it was
-            // taken. Today unless the user picks an earlier day, never later.
-            stock_counted_at: todayForInput(),
             newItemProduct: "",
             newItemProductVariant: "",
-            newItemQuantity: 0,
-            newItemLocation: "",
             newItemCost: 0,
             productVariantAttr: "",
             productVariantVal: ""
@@ -94,24 +92,43 @@ const CreateInventoryItem = () => {
 
     const onInventoryItemCreate = async (data) => {
 
-        if (data.stock_counted_at && data.stock_counted_at > todayForInput()) {
-            toast.error("A stock count cannot be dated in the future.")
-            return
+        // A new stock row's figures are counts, each dated today unless the
+        // user picks an earlier day, never later.
+        for (const row of rows) {
+            const count = counts[rowKey(row)]
+            if (typedQuantity(count) < 0) {
+                toast.error(`${row.name}: a count cannot be less than 0.`)
+                return
+            }
+            if ((count?.counted_at || "") > todayForInput()) {
+                toast.error("A stock count cannot be dated in the future.")
+                return
+            }
         }
 
-        const ReqData = {
+        const ReqData: Record<string, unknown> = {
             product: parseInt(data.newItemProduct),
             product_var: parseInt(data.newItemProductVariant),
-            location: parseInt(data.newItemLocation),
-            quantity: parseInt(data.newItemQuantity),
             unit_cost: parseFloat(data.unit_cost),
             unit_price: parseFloat(data.unit_price),
             reorder_level: parseInt(data.reorder_level),
             notes: data.notes,
             // On hand and reserved are not sent: the server sets on hand to
             // the quantity, and nothing is reserved.
-            // Left out when cleared: the server then dates the count today.
-            stock_counted_at: data.stock_counted_at || undefined
+        }
+        if (rows[0]?.location === null) {
+            // No default location: the total, as before. Left out when
+            // cleared, the date is today on the server.
+            const count = counts[rowKey(rows[0])]
+            ReqData.quantity = typedQuantity(count)
+            ReqData.stock_counted_at = count?.counted_at || undefined
+        } else {
+            // The total is their sum, counted on the default's date.
+            ReqData.locations = rows.map((row) => ({
+                location: row.location,
+                quantity: typedQuantity(counts[rowKey(row)]),
+                counted_at: counts[rowKey(row)]?.counted_at || null,
+            }))
         }
 
         console.log("Inventory Item Data:", ReqData)
@@ -222,8 +239,16 @@ const CreateInventoryItem = () => {
             try {
                 const locations = await getLocationsList(token)
                 if (locations) {
-                    const locationsMap = createIdMap(locations)
-                    setLocations(locationsMap)
+                    const loaded: LocationRow[] = locations.some((row) => row.is_default)
+                        ? [...locations]
+                            .sort((a, b) => Number(b.is_default) - Number(a.is_default)
+                                || a.name.localeCompare(b.name))
+                            .map((row) => ({ location: row.id, name: row.name,
+                                             is_default: row.is_default, quantity: 0, counted_at: null }))
+                        : [{ location: null, name: "All stock", is_default: true, quantity: 0, counted_at: null }]
+                    setRows(loaded)
+                    setCounts(Object.fromEntries(loaded.map((row) => [
+                        rowKey(row), { quantity: "0", counted_at: todayForInput() }])))
                 } else {
                     toast.error("Failed to fetch locations")
                 }
@@ -250,14 +275,17 @@ const CreateInventoryItem = () => {
     return (
         <div className="min-h-screen bg-background">
             <Sidebar onCollapseChange={setSidebarCollapsed} />
-            <div className={`${sidebarCollapsed ? "ml-16" : "ml-64"} transition-all duration-300 flex flex-col`}>
+            {/* The page is the window's height: the form scrolls inside itself, so
+                its button stays at the bottom, and notes take the room the
+                locations leave. */}
+            <div className={`${sidebarCollapsed ? "ml-16" : "ml-64"} transition-all duration-300 flex h-screen flex-col`}>
                 <Header />
 
-                <main className="flex-1 p-6 space-y-6">
+                <main className="flex min-h-0 flex-1 flex-col space-y-6 p-6">
                     {/* Breadcrumb */}
                     <DynamicBreadCrumb />
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex min-h-0 flex-1 justify-between">
                         {/*<form onSubmit={handleSubmit(run(onProductCreate))} className="flex flex-row w-[48%] gap-12">
                             First Column
                              <div className="flex flex-col flex-wrap flex-1">
@@ -467,17 +495,15 @@ const CreateInventoryItem = () => {
                                 
                         </form> */}
 
-                        <form onSubmit={handleSubmit(run(onInventoryItemCreate))} className="flex flex-row w-[48%] gap-12">
+                        <form onSubmit={handleSubmit(run(onInventoryItemCreate))} className="flex min-h-0 w-[48%] flex-col">
 
-                            {/* Second Column */}
-                            <div className="flex flex-col flex-wrap flex-1">
+                            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
                                 <h2 className="text-lg font-semibold mb-6">Add Inventory Item</h2>
 
-                                {/* One 4-column grid for every row, so the fields line up: product and
-                                    location take two columns each, the numbers one each, the count
-                                    date two. */}
-                                <div className="grid grid-cols-4 gap-6 mb-6">
-                                    <div className="col-span-2 space-y-1">
+                                {/* Product and reorder level, then the two prices; under them one
+                                    row per location; notes last. */}
+                                <div className="grid grid-cols-2 gap-6 mb-6">
+                                    <div className="space-y-1">
                                         <Label htmlFor="newItemProduct">Select Product</Label>
                                         <Controller
                                             name="newItemProduct"
@@ -506,32 +532,9 @@ const CreateInventoryItem = () => {
                                             )}
                                         />
                                     </div>
-                                    <div className="col-span-2 space-y-1">
-                                        <Label htmlFor="newItemLocation">Location</Label>
-                                        <Controller
-                                            name="newItemLocation"
-                                            control={control}
-                                            render={({ field }) => (
-                                                <Select onValueChange={field.onChange} value={field.value}>
-                                                    <SelectTrigger><SelectValue placeholder="Select location" /></SelectTrigger>
-                                                    <SelectContent>
-                                                        {locations && Object.keys(locations).length > 0 && Object.entries(locations).map(([key, item]) => (
-                                                            <SelectItem key={key} value={key}>
-                                                                {item.name}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            )}
-                                        />
-                                    </div>
-
-                                </div>
-
-                                <div className="grid grid-cols-4 gap-6 mb-6">
                                     <div className="space-y-1">
-                                        <Label htmlFor="newItemQuantity">Quantity</Label>
-                                        <Input id="newItemQuantity" type="number" {...register("newItemQuantity")} />
+                                        <Label htmlFor="reorder_level">Reorder Level</Label>
+                                        <Input id="reorder_level" type="number" {...register("reorder_level")} />
                                     </div>
                                     <div className="space-y-1">
                                         <Label htmlFor="unit_cost">Opening cost</Label>
@@ -541,33 +544,24 @@ const CreateInventoryItem = () => {
                                         <Label htmlFor="unit_price">Unit Price</Label>
                                         <Input id="unit_price" type="number" {...register("unit_price")} />
                                     </div>
-                                    <div className="space-y-1">
-                                        <Label htmlFor="reorder_level">Reorder Level</Label>
-                                        <Input id="reorder_level" type="number" {...register("reorder_level")} />
-                                    </div>
                                 </div>
 
-                                <div className="grid grid-cols-4 gap-6 mb-6">
-                                    <div className="col-span-2 space-y-1">
-                                        <Label htmlFor="stock_counted_at">Stock counted at</Label>
-                                        <Input id="stock_counted_at" type="date" max={todayForInput()}
-                                            {...register("stock_counted_at")} />
-                                        <p className="text-xs text-muted-foreground">
-                                            The day you counted this stock. Sales and purchases dated on or before it do not move this stock.
-                                        </p>
-                                    </div>
-                                </div>
+                                <LocationCounts
+                                    rows={rows}
+                                    counts={counts}
+                                    onChange={(key, count) => setCounts((prev) => ({ ...prev, [key]: count }))}
+                                    creating
+                                />
 
-                                <div className="grid grid-cols-4 gap-6 mb-6">
-                                    <div className="col-span-4 space-y-1">
-                                        <Label htmlFor="notes">Notes</Label>
-                                        <Textarea id="notes" {...register("notes")} placeholder="Add notes here." rows={6} />
-                                    </div>
+                                <div className="mb-1 flex min-h-[10rem] flex-1 flex-col space-y-1">
+                                    <Label htmlFor="notes">Notes</Label>
+                                    <Textarea id="notes" {...register("notes")} placeholder="Add notes here."
+                                        className="flex-1 resize-none" />
                                 </div>
+                            </div>
 
-                                <div className="flex justify-end gap-3 mt-auto">
-                                    <SubmitButton type="submit" pending={pending} pendingLabel="Creating…">Create Inventory Item</SubmitButton>
-                                </div>
+                            <div className="flex justify-end gap-3 pt-4">
+                                <SubmitButton type="submit" pending={pending} pendingLabel="Creating…">Create Inventory Item</SubmitButton>
                             </div>
                         </form>
                     </div>

@@ -32,6 +32,17 @@ interface InvoiceItemsTableProps {
   showDiscount?: boolean;
   /** The same for the "Tax" column: a purchase line's own tax. */
   showTax?: boolean;
+  /**
+   * The grid for a table that isn't an invoice's (a transfer's lines, say):
+   * S.no and then one track per column. Replaces the invoice grids below.
+   */
+  grid?: string;
+  /**
+   * The header card runs on over the icons' space to the row's right end,
+   * leaving it empty, instead of stopping where the row cards do. The
+   * columns still line up: the space inside is exactly the icons' slot.
+   */
+  headerOverActions?: boolean;
 }
 
 // The product takes whatever width is left; quantity, price and total are
@@ -66,6 +77,8 @@ export function InvoiceItemsTable({
   rowsOnly = false,
   showDiscount = true,
   showTax = true,
+  grid: gridOverride,
+  headerOverActions = false,
 }: InvoiceItemsTableProps) {
   // The optional narrow columns, and their cells, are left out when no line
   // has one.
@@ -77,12 +90,23 @@ export function InvoiceItemsTable({
   const shownColumns = columns.filter((_, index) => !dropped.has(index));
   const cellsOf = (row: InvoiceItemsRow) => row.cells.filter((_, index) => !dropped.has(index));
   const narrow = shownColumns.filter((column) => column === DISCOUNT_COLUMN || column === TAX_COLUMN).length;
-  const grid = narrow >= 2 ? GRID_WITH_TWO : narrow === 1 ? GRID_WITH_DISCOUNT : GRID;
+  const grid = gridOverride ?? (narrow >= 2 ? GRID_WITH_TWO : narrow === 1 ? GRID_WITH_DISCOUNT : GRID);
   const actionSlots = Array.from({ length: actionCount }).map((_, index) => (
     <div key={index} className="w-5 shrink-0" />
   ));
 
-  const header = (
+  // Each icon takes w-5 plus the gap-2 before it: 28px.
+  const header = headerOverActions ? (
+    <div className="bg-card rounded-lg border h-[35px] flex items-center px-4">
+      <div className={`${grid} flex-1 text-sm font-medium text-muted-foreground`}>
+        <div>S.no</div>
+        {shownColumns.map((column, index) => (
+          <div key={column} className={`truncate ${align(index)}`}>{column}</div>
+        ))}
+      </div>
+      <div className="shrink-0" style={{ width: actionCount * 28 }} />
+    </div>
+  ) : (
     <div className="flex items-center gap-2">
       <div className="bg-card rounded-lg border h-[35px] flex flex-1 items-center px-4">
         <div className={`${grid} text-sm font-medium text-muted-foreground`}>

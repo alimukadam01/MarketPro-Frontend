@@ -38,9 +38,9 @@ import ResetPassword from "./pages/ResetPassword";
 import Register from "./pages/Register";
 import NotFound from "./pages/NotFound";
 import Locations from "./pages/Locations";
-import CreateLocation from "./pages/CreateLocation";
-import UpdateLocation from "./pages/UpdateLocation";
 import ReturnedItems from "./pages/ReturnedItems";
+import Transfers from "./pages/Transfers";
+import CreateTransfer from "./pages/CreateTransfer";
 import CreateReturnedItem from "./pages/CreateReturnedItem";
 import UpdateReturnedItem from "./pages/UpdateReturnedItem";
 import Expenses from "./pages/Expenses";
@@ -100,6 +100,8 @@ const App = () => {
           <Route path="/inventory" element={<ProtectedRoute module="inventory"><InventoryOverview /></ProtectedRoute>} />
           <Route path="/inventory/create-item" element={<ProtectedRoute module="inventory" action="create"><CreateInventoryItem /></ProtectedRoute>} />
           <Route path="/inventory/update-item" element={<ProtectedRoute module="inventory" action="edit"><UpdateInventoryItem /></ProtectedRoute>} />
+          <Route path="/inventory/transfers" element={<ProtectedRoute module="inventory"><Transfers /></ProtectedRoute>} />
+          <Route path="/inventory/transfers/create-transfer" element={<ProtectedRoute module="inventory" action="create"><CreateTransfer /></ProtectedRoute>} />
 
           {/* Products */}
           <Route path="/products" element={<ProtectedRoute module="products"><Products /></ProtectedRoute>} />
@@ -115,8 +117,6 @@ const App = () => {
 
           {/* Locations */}
           <Route path="/locations" element={<ProtectedRoute module="locations"><Locations /></ProtectedRoute>} />
-          <Route path="/locations/create-location" element={<ProtectedRoute module="locations" action="create"><CreateLocation /></ProtectedRoute>} />
-          <Route path="/locations/update-location" element={<ProtectedRoute module="locations" action="edit"><UpdateLocation /></ProtectedRoute>} />
 
           {/* Expenses */}
           <Route path="/expenses" element={<ProtectedRoute module="expenses"><Expenses /></ProtectedRoute>} />
