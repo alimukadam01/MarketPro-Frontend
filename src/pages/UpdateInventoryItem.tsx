@@ -225,7 +225,7 @@ const UpdateInventoryItem = () => {
 
                         <form onSubmit={handleSubmit(run(onInventoryItemUpdate))} className="flex min-h-0 w-[48%] flex-col">
 
-                            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
+                            <div className="flex min-h-0 flex-1 flex-col px-1">
                                 <h2 className="flex items-center gap-3 text-lg font-semibold mb-6">Update Inventory Item{detailLoading && <Spinner size={18} label="Loading" color="hsl(var(--spinner))" />}</h2>
 
                                 {/* Product and reorder level, then the two prices; under them one
@@ -292,7 +292,7 @@ const UpdateInventoryItem = () => {
                                     </div>
                                 )}
 
-                                <div className="mb-1 flex min-h-[10rem] flex-1 flex-col space-y-1">
+                                <div className="mb-1 flex min-h-[8rem] flex-1 flex-col space-y-1">
                                     <Label htmlFor="notes">Notes</Label>
                                     <Textarea id="notes" {...register("notes")} placeholder="Add notes here."
                                         className="flex-1 resize-none" />

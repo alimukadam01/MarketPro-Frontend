@@ -46,9 +46,11 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
     // quantity and count date sharing the width under Unit Price.
     const READ_ONLY = "bg-muted disabled:opacity-100 disabled:text-foreground";
 
+    // Only the rows scroll: the headings and the total stay put, and the
+    // column gives up height to the notes below it down to nothing (min-h-0).
     return (
-        <div className="mb-6 space-y-2">
-            <div className="grid grid-cols-2 gap-6">
+        <div className="mb-6 flex min-h-0 flex-col gap-2">
+            <div className="grid shrink-0 grid-cols-2 gap-6">
                 <Label>Location</Label>
                 <div className="grid grid-cols-2 gap-2">
                     <Label>Quantity</Label>
@@ -56,6 +58,14 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                 </div>
             </div>
 
+            {/* The rows' box reaches 16px past the column on the right, so the
+                6px bar (always reserved: scrollbar-gutter) sits beside the
+                fields, not on them, and the rows keep the column's width and
+                line up with the headings and the fields above: 16 = 10px gap
+                + 6px bar. The 4px on the other sides is room for a focused
+                field's ring, which a scrolling box would clip. The form's
+                column doesn't clip it: the bar sits in the gap beside it. */}
+            <div className="-my-1 -ml-1 -mr-4 min-h-0 space-y-2 overflow-y-auto py-1 pl-1 pr-[10px] thin-scrollbar [scrollbar-gutter:stable]">
             {rows.map((row) => {
                 const key = rowKey(row);
                 const count = counts[key];
@@ -97,8 +107,9 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                     </div>
                 );
             })}
+            </div>
 
-            <div className="grid grid-cols-2 gap-6 border-t pt-2 text-sm">
+            <div className="grid shrink-0 grid-cols-2 gap-6 border-t pt-2 text-sm">
                 <span className="font-medium">Total</span>
                 <div className="grid grid-cols-2 gap-2">
                     <span className="px-3 font-semibold">{total}</span>

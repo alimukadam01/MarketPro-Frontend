@@ -152,4 +152,41 @@ All colors MUST be HSL.
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
+  /* The project's scrollbar: 6px, no arrow buttons, a light gray track
+     (--border) and a dark gray thumb (--muted-foreground). Add `thin-scrollbar` to a
+     scrolling box. Chrome and Edge read the ::-webkit-scrollbar rules; Firefox
+     gets the nearest it offers (thin, same colours), which is kept out of
+     Chrome because setting scrollbar-width there switches the rules above off. */
+  .thin-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .thin-scrollbar::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  .thin-scrollbar::-webkit-scrollbar-track {
+    background: hsl(var(--border));
+    border-radius: 9999px;
+  }
+
+  .thin-scrollbar::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground));
+    border-radius: 9999px;
+  }
+
+  .thin-scrollbar::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    .thin-scrollbar {
+      scrollbar-width: thin;
+      scrollbar-color: hsl(var(--muted-foreground)) hsl(var(--border));
+    }
+  }
 }
