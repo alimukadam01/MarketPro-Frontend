@@ -27,8 +27,19 @@ const COLS_CONFIG = "[48px_88px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]"
  *
  * Accounting data: the parent shows this only with accounting access, and the
  * server answers 403 without it. `refreshKey` reloads it after a save.
+ *
+ * `fill` (Update Inventory Item): the panel takes the height it is given -
+ * the form's, down to the bottom of its button - with the column headings
+ * fixed and only the rows scrolling. Its title is level with the form's
+ * title; the bottom of the column headings with the bottom of the form's
+ * Reorder Level label, and the first row's top with that field's top.
+ * Measured in the browser with this stylesheet (owner, 11 Dec 2026): from
+ * the top of the column the label ends at 74px and the field starts at 80px.
+ * So the title and headings share a 74px box (title at its top, headings at
+ * its bottom) and the rows start 6px below it. Move these if the form's
+ * heading, label or spacing changes.
  */
-const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = true }) => {
+const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = true, fill = false }) => {
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [count, setCount] = useState(0);
@@ -115,14 +126,50 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
     { key: "average_after", label: "Avg. cost", render: (value) => <span className="font-medium">{formatUnitCost(value)}</span> },
   ];
 
+  const title = (
+    <h2 className={`flex items-center gap-3 text-lg font-semibold ${fill ? "" : "mb-6"}`}>
+      Cost history
+      {loading && !firstLoad && <Spinner size={18} label="Loading" color="hsl(var(--spinner))" />}
+    </h2>
+  );
+
+  const showMore = rows.length < count && (
+    <div className="flex justify-center">
+      <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => load(rows.length)}>
+        {loading ? <Spinner size={16} /> : null}
+        <span>Show more ({count - rows.length})</span>
+      </Button>
+    </div>
+  );
+
+  const empty = rows.length === 0 && !loading && !firstLoad && (
+    <div className="bg-card rounded-lg border px-4 py-6 text-sm text-muted-foreground">
+      Nothing has priced this stock yet. Its cost comes from purchase invoices, or from the cost typed on the item.
+    </div>
+  );
+
+  if (fill) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex h-[74px] shrink-0 flex-col justify-between">
+          {title}
+          {!empty && <DataTable columns={columns} data={rows} colsConfig={COLS_CONFIG} headerOnly />}
+        </div>
+        {empty ? (
+          <div className="mt-3">{empty}</div>
+        ) : (
+          <div className="mt-1.5 min-h-0 space-y-[10px] overflow-y-auto">
+            <DataTable columns={columns} data={rows} colsConfig={COLS_CONFIG} loading={firstLoad} rowsOnly />
+            {showMore}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div>
-      {showTitle && (
-        <h2 className="flex items-center gap-3 text-lg font-semibold mb-6">
-          Cost history
-          {loading && !firstLoad && <Spinner size={18} label="Loading" color="hsl(var(--spinner))" />}
-        </h2>
-      )}
+      {showTitle && title}
 
       {rows.length === 0 && !loading && !firstLoad ? (
         <div className="bg-card rounded-lg border px-4 py-6 text-sm text-muted-foreground">
@@ -136,14 +183,7 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
             colsConfig={COLS_CONFIG}
             loading={firstLoad}
           />
-          {rows.length < count && (
-            <div className="flex justify-center">
-              <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => load(rows.length)}>
-                {loading ? <Spinner size={16} /> : null}
-                <span>Show more ({count - rows.length})</span>
-              </Button>
-            </div>
-          )}
+          {showMore}
         </div>
       )}
     </div>

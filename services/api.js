@@ -1419,6 +1419,43 @@ export const returnReturnedItemToInventory = (token, itemId) =>
   returnedItemCall("post", `/returned-items/${itemId}/inventory-return/`, token, null,
     "Failed to restock item.");
 
+// Stock transfers and location stock (plans/location-stock.md). Each returns
+// { ok, data, error }: when the backend refuses ("Store holds 4, so 5 cannot
+// be moved from it."), that reason is what the user needs to see.
+export const stockTransfersAPIPackage = new APIPackage("stock-transfers");
+
+export const createStockTransfer = (token, data) =>
+  returnedItemCall("post", "/stock-transfers/", token, data, "Failed to save the transfer.");
+
+export const deleteStockTransfers = (token, ids) =>
+  ids.length === 1
+    ? returnedItemCall("delete", `/stock-transfers/${ids[0]}/`, token, null, "Failed to delete the transfer.")
+    : returnedItemCall("post", "/stock-transfers/bulk-delete/", token, { transfer_ids: ids },
+      "Failed to delete the transfers.");
+
+/** What each stock row holds at one location: { location, is_default, results: [{ inventory_item, product, quantity }] }. */
+export const getLocationHoldings = (token, locationId) =>
+  returnedItemCall("get", `/stock-transfers/holdings/?location=${locationId}`, token, null,
+    "Failed to fetch what the location holds.");
+
+/** What deleting a location removes from stock: { name, is_default, items, variants, units, value, transfers }. */
+export const getLocationDeletePreview = (token, id) =>
+  returnedItemCall("get", `/locations/${id}/delete-preview/`, token, null,
+    "Failed to fetch what the location holds.");
+
+/** When the location holds stock, `confirmName` must be its name (as when deleting a person). */
+export const deleteLocation = (token, id, confirmName = null) =>
+  returnedItemCall("delete", `/locations/${id}/`, token, confirmName ? { confirm_name: confirmName } : null,
+    "Failed to delete the location.");
+
+export const bulkDeleteLocations = (token, ids) =>
+  returnedItemCall("post", "/locations/bulk-delete/", token, { location_ids: ids },
+    "Failed to delete the locations.");
+
+export const makeDefaultLocation = (token, id) =>
+  returnedItemCall("post", `/locations/${id}/make-default/`, token, null,
+    "Failed to make this the default location.");
+
 // Purchase Quotations Endpoints
 
 export const postPurchaseQuotationAndItems = async (token, quotationData) => {

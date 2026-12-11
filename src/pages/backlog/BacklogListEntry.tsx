@@ -23,7 +23,6 @@ import {
   getWorkOutput,
   postWorkStockLine,
   updateWorkOutput,
-  workLookup,
 } from "../../../services/api";
 import { formatDate, todayForInput } from "../../../services/utils";
 
@@ -114,7 +113,6 @@ export default function BacklogListEntry({
   const [saving, setSaving] = useState<"" | "save" | "another">("");
 
   const [product, setProduct] = useState<Picked>(null);
-  const [location, setLocation] = useState<Picked>(null);
   const [quantity, setQuantity] = useState("");
   const [countedAt, setCountedAt] = useState(todayForInput());
   const [unitPrice, setUnitPrice] = useState("");
@@ -140,17 +138,6 @@ export default function BacklogListEntry({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // A stock line goes to the shop's default location unless the page says otherwise.
-  useEffect(() => {
-    if (location || !token) return;
-    const fetchDefault = async () => {
-      const rows = await workLookup(token, "locations", "");
-      const preferred = rows.find((row) => row.is_default) || rows[0];
-      if (preferred) setLocation({ id: preferred.id, label: preferred.label });
-    };
-    fetchDefault();
-  }, [token]);
-
   // -- picking an entered row --
 
   const pick = async (outputId: number) => {
@@ -166,7 +153,6 @@ export default function BacklogListEntry({
       clearForm();
       setEditingId(outputId);
       setProduct({ id: values.product, label: output.label });
-      setLocation(values.location ? { id: values.location, label: output.detail || "" } : null);
       setQuantity(numberText(values.quantity));
       if (values.counted_at) setCountedAt(values.counted_at);
       setUnitPrice(numberText(values.unit_price));
@@ -205,7 +191,6 @@ export default function BacklogListEntry({
     try {
       const data = {
         product: Number(product.id),
-        location: location ? Number(location.id) : null,
         quantity: quantity === "" ? null : parseInt(quantity, 10),
         counted_at: countedAt || null,
         // Optional: only when the page has them.
@@ -303,15 +288,10 @@ export default function BacklogListEntry({
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
-                <Label htmlFor="line_location">Location</Label>
-                <LookupCombobox
-                  id="line_location"
-                  kind="locations"
-                  value={location?.id ?? ""}
-                  selectedLabel={location?.label}
-                  onChange={(item) => setLocation(item ? { id: item.id, label: item.label } : null)}
-                  placeholder="Select location"
-                />
+                {/* A stock count lands on the default location
+                    (plans/location-stock.md); a transfer moves it. */}
+                <Label>Location</Label>
+                <p className="flex h-10 items-center text-sm text-muted-foreground">Default location</p>
               </div>
               <div className="space-y-1">
                 <Label htmlFor="line_quantity">Quantity</Label>
