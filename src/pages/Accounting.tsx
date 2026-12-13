@@ -99,13 +99,13 @@ const filter_fields_template = {
 // value, so these must stay in step with the model.
 const transaction_type_options = [
     { value: "sale_payment", label: "Sale Payment" },
-    { value: "customer_receipt", label: "Customer Payment" },
+    { value: "payment_received", label: "Payment Received" },
     { value: "purchase_return_refund", label: "Purchase Return Refund" },
     { value: "owner_capital", label: "Owner Capital" },
     { value: "loan_received", label: "Loan Received" },
     { value: "other_income", label: "Other Income" },
     { value: "purchase_payment", label: "Purchase Payment" },
-    { value: "supplier_payment", label: "Supplier Payment" },
+    { value: "payment_made", label: "Payment Made" },
     { value: "sales_return_refund", label: "Sales Return Refund" },
     { value: "expense", label: "Expense" },
     { value: "salary_payment", label: "Salary Payment" },

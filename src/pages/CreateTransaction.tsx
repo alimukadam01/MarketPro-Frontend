@@ -42,12 +42,17 @@ import {
   formatPartyKhaataOption,
   buildKhaataPositions,
   isNoteType,
+  isLoanType,
   pendingInvoicesOnly,
   todayForInput,
   formatCustomerLabel,
   formatCurrency,
   formatDate,
   loanRepaidByType,
+  loanLeft,
+  loanOnAccountLabel,
+  loanRepaymentError,
+  formatLoanOption,
   personRolesLabel,
 } from "../../services/utils";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -55,7 +60,14 @@ import { usePending } from "@/hooks/use-pending";
 import { invoiceDay, invoicesAfter } from "../../services/utils";
 
 // A loan as the repayment picker shows it, and a person in the person picker.
-type LoanOption = { type: string; date: string; amount: number; reference?: string | null };
+type LoanOption = {
+    type: string; date: string; amount: number; reference?: string | null;
+    status?: string;
+    // What the recoveries / repayments naming it have taken (K3).
+    loan_repaid?: number | null;
+    // Who the loan is with; a recovery takes its person from it.
+    loan_person?: { id: number; name: string } | null;
+};
 type PersonOption = {
     name: string;
     phone?: string | null;
@@ -89,8 +101,8 @@ const CreateTransaction = () => {
     // repayment may name the loan it repays (R18).
     const [allPeople, setAllPeople] = useState({});
     const [peopleLoading, setPeopleLoading] = useState(true);
-    const [personLoans, setPersonLoans] = useState({});
-    const [personLoansLoading, setPersonLoansLoading] = useState(false);
+    const [openLoans, setOpenLoans] = useState({});
+    const [openLoansLoading, setOpenLoansLoading] = useState(false);
     const [imageFile, setImageFile] = useState(null);
     const { token } = useAuth();
     const navigate = useNavigate();
@@ -127,8 +139,9 @@ const CreateTransaction = () => {
     const referenceKind = ReferenceForType[selectedType] || null;
     const isTransfer = referenceKind === "transfer_account";
     const selectedPerson = watch("person");
-    // A repayment or recovery may name the loan it pays back.
+    // A recovery or repayment names the loan it pays back (K2).
     const repaysLoanType = loanRepaidByType(selectedType);
+    const selectedLoan = openLoans[watch("loan")] as LoanOption | undefined;
     // A note moves no money, so it has no account, method or cheque.
     const isNote = isNoteType(selectedType);
     const isCheque = !isNote && selectedMethod === "cheque";
@@ -150,7 +163,7 @@ const CreateTransaction = () => {
     }, [selectedAccountId, selectedAccount, allowedMethods, selectedMethod, setValue]);
 
     // A payment on an invoice can't be dated before the invoice; money paid
-    // ahead is a Customer or Supplier Payment, which the next invoice uses.
+    // ahead is a Payment Received or Payment Made, which the next invoice uses.
     // The server refuses it too.
     const onCreate = async (data) => {
         const invoice =
@@ -167,7 +180,7 @@ const CreateTransaction = () => {
             if (ahead.length) {
                 toast.error(
                     `A payment on an invoice can't be dated before the invoice (${formatDate(ahead[0].date)}). ` +
-                    "Record money paid in advance as a Customer or Supplier Payment.",
+                    "Record money paid in advance as a Payment Received or Payment Made.",
                 );
                 return;
             }
@@ -188,11 +201,27 @@ const CreateTransaction = () => {
             toast.error(`Please select the ${referenceKind} this note is for.`);
             return;
         }
-        // Required here for every new loan; old loans recorded without one
-        // are left as they were (register R16).
+        // Required here for every new loan and person payment; old loans
+        // recorded without one are left as they were (register R16).
         if (referenceKind === "person" && !data.person) {
-            toast.error("Please select the person this loan is with.");
+            toast.error(isLoanType(selectedType)
+                ? "Please select the person this loan is with."
+                : "Please select the person this money is for.");
             return;
+        }
+        // K2-K4: a recovery or repayment names its loan, fits what the loan
+        // has left, and is not dated before it. The server checks the same.
+        if (repaysLoanType) {
+            if (!data.loan) {
+                toast.error(`Please select the loan this pays back. Money that isn't for a loan is a ${loanOnAccountLabel(repaysLoanType)}.`);
+                return;
+            }
+            const loanError = loanRepaymentError(
+                openLoans[data.loan], repaysLoanType, Math.round(Number(data.amount)), data.date);
+            if (loanError) {
+                toast.error(loanError);
+                return;
+            }
         }
 
         try {
@@ -219,7 +248,10 @@ const CreateTransaction = () => {
             }
             if (referenceKind === "person" && data.person) {
                 formData.append("person", data.person);
-                if (repaysLoanType && data.loan) formData.append("loan", data.loan);
+            }
+            // The server takes the person from the loan.
+            if (referenceKind === "loan" && data.loan) {
+                formData.append("loan", data.loan);
             }
             if (referenceKind === "sales_invoice" && data.sales_invoice) {
                 formData.append("sales_invoice", data.sales_invoice);
@@ -339,26 +371,30 @@ const CreateTransaction = () => {
         fetchPeople();
     }, [token]);
 
-    // A repayment's loan picker: that person's loans of the matching kind.
+    // A recovery's or repayment's loan picker: every open loan of the
+    // matching kind, whoever it is with (K2). The person comes with the loan.
     useEffect(() => {
-        // A different person or type: the loan picked before no longer applies.
+        // A different type: the loan picked before no longer applies.
         (setValue as (name: string, value: string) => void)("loan", "");
-        setPersonLoans({});
-        if (!token || !repaysLoanType || !selectedPerson) return;
+        setOpenLoans({});
+        if (!token || !repaysLoanType) return;
         const fetchLoans = async () => {
-            setPersonLoansLoading(true);
+            setOpenLoansLoading(true);
             try {
-                const res = await transactionsAPIPackage.list(
-                    token, `?person=${selectedPerson}&type=${repaysLoanType}`);
-                if (res) setPersonLoans(createIdMap(res));
+                const res = await transactionsAPIPackage.list(token, `?type=${repaysLoanType}`);
+                // Only a loan with something left can be repaid by name (K3),
+                // and only one that names its person (an old loan without one
+                // gets its person on Update Transaction first).
+                if (res) setOpenLoans(createIdMap(res.filter((loan) =>
+                    loan.status !== "B" && loan.loan_person && loanLeft(loan) > 0)));
             } catch (error) {
                 console.log("Error fetching loans:", error);
             } finally {
-                setPersonLoansLoading(false);
+                setOpenLoansLoading(false);
             }
         };
         fetchLoans();
-    }, [token, repaysLoanType, selectedPerson]);
+    }, [token, repaysLoanType]);
 
     /**
      * The cell beside Type. One place decides it, so the create and update
@@ -466,6 +502,17 @@ const CreateTransaction = () => {
                     [person.name, person.phone, personRolesLabel(person.roles)]
                         .filter((part) => part && part !== "-").join(" · "),
             },
+            loan: {
+                name: "loan" as const,
+                label: "Loan",
+                placeholder: "Select the loan",
+                empty: repaysLoanType === "loan_given"
+                    ? "No open loans given to recover"
+                    : "No open loans received to repay",
+                options: openLoans as PickerOptions,
+                loading: openLoansLoading,
+                render: (loan) => formatLoanOption(loan),
+            },
             transfer_account: {
                 name: "transfer_account" as const,
                 label: "Transfer To",
@@ -512,28 +559,10 @@ const CreateTransaction = () => {
                         />
                     )}
                 />
-                {referenceKind === "person" && repaysLoanType && selectedPerson && (
-                    <div className="pt-2 space-y-1">
-                        <Label htmlFor="loan">Repays (optional)</Label>
-                        <Controller
-                            name="loan"
-                            control={control}
-                            render={({ field }) => (
-                                <Combobox
-                                    options={Object.entries(personLoans).map(([key, loan]: [string, LoanOption]) => ({
-                                        value: String(key),
-                                        label: `${TransactionTypeMap[loan.type]} · ${formatDate(loan.date)} · ${formatCurrency(loan.amount)}${loan.reference ? ` · ${loan.reference}` : ""}`,
-                                    }))}
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    loading={personLoansLoading}
-                                    placeholder="Oldest first if none is picked"
-                                    emptyText="No loans with this person"
-                                    notFoundText="No match."
-                                />
-                            )}
-                        />
-                    </div>
+                {referenceKind === "loan" && selectedLoan && (
+                    <p className="text-xs text-muted-foreground">
+                        With {selectedLoan.loan_person?.name}. Can take at most {formatCurrency(loanLeft(selectedLoan))}. Money beyond it is a {loanOnAccountLabel(repaysLoanType)}.
+                    </p>
                 )}
             </div>
         );

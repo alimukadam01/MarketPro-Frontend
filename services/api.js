@@ -909,6 +909,12 @@ export const updateSalesInvoiceAndItems = async (
     return false;
   } catch (error) {
     console.log(error);
+    // A refused edit says why - an invoice dated after its payments
+    // (K10), a bad extra charge - before the page's own failure toast.
+    if (error?.response?.status === 400) {
+      const reason = firstFieldError(error, null);
+      if (reason) toast.error(reason);
+    }
     return false;
   }
 };
@@ -1144,6 +1150,12 @@ export const updatePurchaseInvoiceAndItems = async (
     return null;
   } catch (error) {
     console.log(error);
+    // A refused edit says why - an invoice dated after its payments
+    // (K10), a bad extra charge - before the page's own failure toast.
+    if (error?.response?.status === 400) {
+      const reason = firstFieldError(error, null);
+      if (reason) toast.error(reason);
+    }
     return null;
   }
 };

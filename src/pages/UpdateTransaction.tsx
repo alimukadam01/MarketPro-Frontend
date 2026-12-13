@@ -42,9 +42,14 @@ import {
   formatInvoiceOption,
   formatDate,
   isNoteType,
+  isLoanType,
   formatCustomerLabel,
   formatCurrency,
   loanRepaidByType,
+  loanLeft,
+  loanOnAccountLabel,
+  loanRepaymentError,
+  formatLoanOption,
   personRolesLabel,
 } from "../../services/utils";
 import { Combobox } from "@/components/ui/combobox";
@@ -54,7 +59,19 @@ import { usePending } from "@/hooks/use-pending";
 import { invoiceDay, invoicesAfter } from "../../services/utils";
 
 // A loan as the repayment picker shows it, and a person in the person picker.
-type LoanOption = { type: string; date: string; amount: number; reference?: string | null };
+type LoanOption = {
+    type: string; date: string; amount: number; reference?: string | null;
+    status?: string;
+    // What the recoveries / repayments naming it have taken (K3).
+    loan_repaid?: number | null;
+    // Who the loan is with; a recovery takes its person from it.
+    loan_person?: { id: number; name: string } | null;
+};
+// The transaction as saved, for the loan rules (K3, K5, K8b).
+type SavedLoanFacts = {
+    type: string; amount: number; status: string; person: string; loan: string;
+    loanRepaid: number;
+};
 type PersonOption = {
     name: string;
     phone?: string | null;
@@ -77,11 +94,12 @@ const UpdateTransaction = () => {
     // Loans name a person (register #28); a repayment may name its loan.
     const [people, setPeople] = useState({});
     const [peopleLoading, setPeopleLoading] = useState(true);
-    const [personLoans, setPersonLoans] = useState({});
-    const [personLoansLoading, setPersonLoansLoading] = useState(false);
+    const [openLoans, setOpenLoans] = useState({});
+    const [openLoansLoading, setOpenLoansLoading] = useState(false);
     const [imageFile, setImageFile] = useState(null);
     const [existingImageUrl, setExistingImageUrl] = useState(null);
     const [isSourceLinked, setIsSourceLinked] = useState(false);
+    const [saved, setSaved] = useState<SavedLoanFacts | null>(null);
     const [source, setSource] = useState(null);
     // What a note or an on-account payment settled on the party's khaata,
     // oldest first. Worked out by the server on every read.
@@ -118,8 +136,17 @@ const UpdateTransaction = () => {
 
     const selectedType = watch("type");
     const selectedPerson = watch("person");
-    // A repayment or recovery may name the loan it pays back.
+    // A recovery or repayment names the loan it pays back (K2).
     const repaysLoanType = loanRepaidByType(selectedType);
+    // A saved loan that something repays keeps its type (K8b), and its
+    // repayments follow it to a new person (K7).
+    const isRepaidLoan = Boolean(saved && isLoanType(saved.type) && saved.loanRepaid > 0);
+    // What this repayment, as saved, already holds on its loan: added back
+    // when it is edited against the same loan. A bounced one holds nothing.
+    const ownOn = (loanId: string) =>
+        saved && saved.loan === String(loanId) && saved.status !== "B" ? saved.amount : 0;
+    const selectedLoanId = watch("loan");
+    const selectedLoan = openLoans[selectedLoanId] as LoanOption | undefined;
     const selectedMethod = watch("payment_method");
     const selectedAccountId = watch("account");
     // A note moves no money: no account, method, status or cheque to edit.
@@ -147,7 +174,7 @@ const UpdateTransaction = () => {
         );
 
     // A payment on an invoice can't be dated before the invoice; money paid
-    // ahead is a Customer or Supplier Payment, which the next invoice uses.
+    // ahead is a Payment Received or Payment Made, which the next invoice uses.
     // The server refuses it too.
     const onUpdate = async (data) => {
         const linked = referenceKind === "sales_invoice" || referenceKind === "purchase_invoice";
@@ -162,7 +189,7 @@ const UpdateTransaction = () => {
             if (ahead.length) {
                 toast.error(
                     `A payment on an invoice can't be dated before the invoice (${formatDate(ahead[0].date)}). ` +
-                    "Record money paid in advance as a Customer or Supplier Payment.",
+                    "Record money paid in advance as a Payment Received or Payment Made.",
                 );
                 return;
             }
@@ -172,10 +199,33 @@ const UpdateTransaction = () => {
 
     const onTransactionUpdate = async (data) => {
         if (isSourceLinked) return;
-        // Editing a loan asks for its person, even an old one saved without
-        // (register S9); the server still accepts one that nobody edits.
+        // Editing a loan or a person payment asks for its person, even an old
+        // loan saved without (register S9); the server still accepts one that
+        // nobody edits.
         if (referenceKind === "person" && !data.person) {
-            toast.error("Please select the person this loan is with.");
+            toast.error(isLoanType(selectedType)
+                ? "Please select the person this loan is with."
+                : "Please select the person this money is for.");
+            return;
+        }
+        // K2-K4: a recovery or repayment names its loan, fits what the loan
+        // has left, and is not dated before it. The server checks the same.
+        if (repaysLoanType) {
+            if (!data.loan) {
+                toast.error(`Please select the loan this pays back. Money that isn't for a loan is a ${loanOnAccountLabel(repaysLoanType)}.`);
+                return;
+            }
+            const loanError = loanRepaymentError(
+                openLoans[data.loan], repaysLoanType, Math.round(Number(data.amount)),
+                data.date, ownOn(data.loan));
+            if (loanError) {
+                toast.error(loanError);
+                return;
+            }
+        }
+        // K5: a loan can't drop below what has been repaid on it.
+        if (isRepaidLoan && Math.round(Number(data.amount)) < saved.loanRepaid) {
+            toast.error(`${formatCurrency(saved.loanRepaid)} has been repaid on this loan, so it can't be less than that.`);
             return;
         }
 
@@ -204,7 +254,10 @@ const UpdateTransaction = () => {
             }
             if (referenceKind === "person" && data.person) {
                 formData.append("person", data.person);
-                if (repaysLoanType && data.loan) formData.append("loan", data.loan);
+            }
+            // The server takes the person from the loan.
+            if (referenceKind === "loan" && data.loan) {
+                formData.append("loan", data.loan);
             }
             if (isCheque) {
                 if (data.cheque_number) formData.append("cheque_number", data.cheque_number);
@@ -257,6 +310,14 @@ const UpdateTransaction = () => {
                     // simply never read it, which is why the supplier or
                     // customer never appeared and was dropped on save.
                     const party = transaction.party_payment || {};
+                    setSaved({
+                        type: transaction.type || "",
+                        amount: Number(transaction.amount || 0),
+                        status: transaction.status || "C",
+                        person: party.person ? String(party.person.id) : "",
+                        loan: party.loan ? String(party.loan) : "",
+                        loanRepaid: Number(transaction.loan_repaid || 0),
+                    });
                     reset({
                         type: transaction.type || "",
                         amount: transaction.amount || 0,
@@ -334,22 +395,28 @@ const UpdateTransaction = () => {
 
     // A repayment's loan picker: that person's loans of the matching kind.
     useEffect(() => {
-        setPersonLoans({});
-        if (!token || !repaysLoanType || !selectedPerson) return;
+        setOpenLoans({});
+        if (!token || !repaysLoanType) return;
         const fetchLoans = async () => {
-            setPersonLoansLoading(true);
+            setOpenLoansLoading(true);
             try {
-                const res = await transactionsAPIPackage.list(
-                    token, `?person=${selectedPerson}&type=${repaysLoanType}`);
-                if (res) setPersonLoans(createIdMap(res));
+                // Every loan of the matching kind, whoever it is with (K2).
+                const res = await transactionsAPIPackage.list(token, `?type=${repaysLoanType}`);
+                // An open loan that names its person, or the one this
+                // repayment names already (K3). (ownOn is not called here: the
+                // effect would then depend on a function made afresh on every
+                // render.)
+                if (res) setOpenLoans(createIdMap(res.filter((loan) =>
+                    (loan.status !== "B" && loan.loan_person && loanLeft(loan) > 0)
+                    || (saved && saved.loan === String(loan.id)))));
             } catch (error) {
                 console.log("Error fetching loans:", error);
             } finally {
-                setPersonLoansLoading(false);
+                setOpenLoansLoading(false);
             }
         };
         fetchLoans();
-    }, [token, repaysLoanType, selectedPerson]);
+    }, [token, repaysLoanType, saved]);
 
     useEffect(() => {
         const invoicesAPI = {
@@ -474,6 +541,17 @@ const UpdateTransaction = () => {
                 options: people,
                 loading: peopleLoading,
             },
+            // A recovery or repayment is entered against its loan (K2).
+            loan: {
+                name: "loan" as const,
+                label: "Loan",
+                placeholder: "Select the loan",
+                empty: repaysLoanType === "loan_given"
+                    ? "No open loans given to recover"
+                    : "No open loans received to repay",
+                options: openLoans,
+                loading: openLoansLoading,
+            },
         }[referenceKind];
 
         if (!config) return null;
@@ -487,6 +565,8 @@ const UpdateTransaction = () => {
             // A customer with the phone beside the name; a supplier with its business.
             label: referenceKind === "customer"
                 ? formatCustomerLabel(party as Record<string, unknown>)
+                : referenceKind === "loan"
+                ? formatLoanOption(party, ownOn(key))
                 : referenceKind === "person"
                     ? [(party as PersonOption).name, (party as PersonOption).phone,
                         personRolesLabel((party as PersonOption).roles)]
@@ -526,29 +606,15 @@ const UpdateTransaction = () => {
                         </>
                     )}
                 />
-                {referenceKind === "person" && repaysLoanType && selectedPerson && (
-                    <div className="pt-2 space-y-1">
-                        <Label htmlFor="loan">Repays (optional)</Label>
-                        <Controller
-                            name="loan"
-                            control={control}
-                            render={({ field }) => (
-                                <Combobox
-                                    options={Object.entries(personLoans).map(([key, loan]: [string, LoanOption]) => ({
-                                        value: String(key),
-                                        label: `${TransactionTypeMap[loan.type]} · ${formatDate(loan.date)} · ${formatCurrency(loan.amount)}${loan.reference ? ` · ${loan.reference}` : ""}`,
-                                    }))}
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    disabled={isSourceLinked}
-                                    loading={personLoansLoading}
-                                    placeholder="Oldest first if none is picked"
-                                    emptyText="No loans with this person"
-                                    notFoundText="No match."
-                                />
-                            )}
-                        />
-                    </div>
+                {referenceKind === "loan" && selectedLoan && (
+                    <p className="text-xs text-muted-foreground">
+                        With {selectedLoan.loan_person?.name}. Can take at most {formatCurrency(loanLeft(selectedLoan, ownOn(selectedLoanId)))}. Money beyond it is a {loanOnAccountLabel(repaysLoanType)}.
+                    </p>
+                )}
+                {referenceKind === "person" && isRepaidLoan && selectedPerson && selectedPerson !== saved.person && (
+                    <p className="pt-1 text-xs text-muted-foreground">
+                        This loan's recoveries and repayments move to the new person too.
+                    </p>
                 )}
             </div>
         );
@@ -598,7 +664,7 @@ const UpdateTransaction = () => {
                                                 <Select
                                                     onValueChange={field.onChange}
                                                     value={field.value}
-                                                    disabled={isSourceLinked}
+                                                    disabled={isSourceLinked || isRepaidLoan}
                                                 >
                                                     <SelectTrigger>
                                                         <SelectValue placeholder="Select transaction type" />
@@ -622,6 +688,11 @@ const UpdateTransaction = () => {
                                                 </Select>
                                             )}
                                         />
+                                        {isRepaidLoan && (
+                                            <p className="text-xs text-muted-foreground">
+                                                This loan has recoveries or repayments, so its type can't be changed.
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Same rule as the create screen: the reference

@@ -17,7 +17,7 @@ import {
   getExpensesTrend,
 } from '../../services/api'
 import { toast } from "react-toastify";
-import { formatCurrency } from "../../services/utils";
+import { advancesLine, formatCurrency } from "../../services/utils";
 import { withPeriod } from "../../services/periods";
 
 const Index = () => {
@@ -158,6 +158,7 @@ const Index = () => {
                 defaultPeriod={{ key: "today" }}
                 fetcher={salesFor}
                 pick={(data: { payments_received: number }) => formatCurrency(data.payments_received)}
+                pickDetail={(data: { advances_received: number }) => advancesLine(data.advances_received)}
                 errorMessage="Error fetching payments received"
               />
               <PeriodMetricCard

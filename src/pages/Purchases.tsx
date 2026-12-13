@@ -14,6 +14,7 @@ import {
   PaymentStatusMap,
   listCountLabel,
   formatCurrency,
+  advancesLine,
 } from "../../services/utils"
 import { PAGE_PERIODS, periodHint } from "../../services/periods";
 import { useAuth } from "../../services/AuthProvider"
@@ -386,10 +387,11 @@ const Purchases = () => {
             </div>
           </div>
 
-          {/* Key Metrics Cards. The first three come from the rows the table
-              shows; the two pending figures are balances, so they never
-              follow the period. */}
-          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-6">
+          {/* Key Metrics Cards. The first four come from the rows the table
+              shows, in the period; the two pending figures are balances, so
+              they never follow the period. Payments Made carries Advances,
+              money paid that has not yet settled a purchase. */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <MetricCard
               title="Purchases Invoiced"
               value={formatCurrency(summary?.purchases_invoiced)}
@@ -401,6 +403,18 @@ const Purchases = () => {
             <MetricCard
               title="Payments Made"
               value={formatCurrency(summary?.payments_made)}
+              detail={advancesLine(summary?.advances_paid)}
+              hint={periodHint(summary?.period, summary?.filtered)}
+              loading={list.summaryLoading}
+              error={list.summaryError}
+              valueLoading={list.summaryRefreshing}
+            />
+            {/* Loans are not purchases: money that paid a loan back. A search
+                or a filter picks invoices and a loan names none, so
+                then the card shows a dash. */}
+            <MetricCard
+              title="Loans Repaid"
+              value={summary?.loans_repaid == null ? (summary ? "—" : null) : formatCurrency(summary.loans_repaid)}
               hint={periodHint(summary?.period, summary?.filtered)}
               loading={list.summaryLoading}
               error={list.summaryError}

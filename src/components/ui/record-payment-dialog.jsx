@@ -56,7 +56,6 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
   const defaultParty = customer && canReceive ? "customer" : canPay ? "supplier" : "customer";
   const [party, setParty] = useState(defaultParty);
   const isSupplier = party === "supplier";
-  const hasRole = isSupplier ? !!supplier : !!customer;
   // The other side's advance this payment pays back first, from the server.
   const [advanceRoom, setAdvanceRoom] = useState(0);
 
@@ -220,8 +219,8 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
   // only the rest goes on account.
   const refund = Math.min(allocation.left, advanceRoom);
   const onAccount = allocation.left - refund;
-  // Without the role on this side, only the advance can be paid.
-  const beyondAdvance = !hasRole && onAccount > 0;
+  // Without the role on this side nothing can be ticked, but the money is
+  // still the person's: the rest goes on account (plan R3).
   // What is still owed once the khaata has settled; an invoice the khaata
   // covers can still be paid by name, which hands its share back.
   const duesLeft =
@@ -253,9 +252,9 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
     });
   }
 
-  if (onAccount > 0 && hasRole) {
+  if (onAccount > 0) {
     records.push({
-      type: isSupplier ? "Supplier Payment" : "Customer Payment",
+      type: isSupplier ? "Payment Made" : "Payment Received",
       target: onAccountWord(onAccount, advance, isCheque),
       amount: onAccount,
     });
@@ -272,15 +271,12 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
     saving ||
     allocation.entered <= 0 ||
     unreached ||
-    beyondAdvance ||
     chequeMissing ||
     tooEarly.length > 0 ||
     !account;
 
   let hint = "";
-  if (beyondAdvance) {
-    hint = `Only ${formatCurrency(advanceRoom)} can be paid here, the advance on the other side. Add the ${party} role to record more.`;
-  } else if (unreached) {
+  if (unreached) {
     hint = "The amount ran out before every ticked item was reached. Untick the ones it cannot cover.";
   } else if (chequeMissing) {
     hint = "A cheque payment needs a cheque number.";

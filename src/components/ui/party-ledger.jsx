@@ -62,7 +62,7 @@ const TYPE_GROUPS = {
     payments: {
         label: "Payments",
         // An advance moving onto an invoice is money already paid, so it
-        // counts with the payments: "Advance applied · Customer Payment of …".
+        // counts with the payments: "Advance applied · Payment Received of …".
         match: [
             "Payment received", "Payment made", "On-account payment", "Refund",
             "Advance applied", "Advance used",
