@@ -34,7 +34,8 @@ const cols = [
 
 // Both sides at once (People, register #25): every row says which side it is
 // on, and each side keeps its own running balance - never one netted figure.
-const SIDE_LABEL = { receivable: "Receivable", payable: "Payable" };
+// "both": an advance applied, one row lowering both sides (owner, 13 Dec 2026).
+const SIDE_LABEL = { receivable: "Receivable", payable: "Payable", both: "Both" };
 const bothCols = [
     { key: "id", label: "ID" },
     { key: "date", label: "Date" },
@@ -65,7 +66,7 @@ const TYPE_GROUPS = {
         // counts with the payments: "Advance applied · Payment Received of …".
         match: [
             "Payment received", "Payment made", "On-account payment", "Refund",
-            "Advance applied", "Advance used",
+            "Advance applied",
         ],
     },
     set_offs: { label: "Set-offs", match: ["Set-off"] },

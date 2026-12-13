@@ -612,8 +612,15 @@ export const partyStatementText = (name, ledger) => {
   const lines = (ledger?.rows || []).map((row) => {
     // Debit and Credit as the server puts them for the row's side (fix plan
     // 3.1): a loan received reads as a Credit. Oldest first, as statements go.
-    const amount = row.debit ? `Debit ${row.debit}` : `Credit ${row.credit}`;
+    const amount = row.debit && row.credit
+      ? `Debit ${row.debit}  Credit ${row.credit}`
+      : row.debit ? `Debit ${row.debit}` : `Credit ${row.credit}`;
     if (bothSides) {
+      // An advance applied lowers both sides in one row (owner, 13 Dec 2026).
+      if (row.side === "both") {
+        return `${formatDate(row.date)}  Both  ${row.description}  ${amount}  ` +
+          `Receivable ${row.receivable_balance}  Payable ${row.payable_balance}`;
+      }
       const side = row.side === "payable" ? "Payable" : "Receivable";
       const balance = row.side === "payable" ? row.payable_balance : row.receivable_balance;
       return `${formatDate(row.date)}  ${side}  ${row.description}  ${amount}  Balance ${balance}`;
