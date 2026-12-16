@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowRight, BookOpen, Clock, CornerUpLeft, Undo2 } from "lucide-react";
+import { ArrowRight, BookOpen, Clock, CornerUpLeft, SkipForward, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { GlossaryDialog, NoteDialog } from "./BacklogDialogs";
+import { GlossaryDialog, NoteDialog, SkipDialog } from "./BacklogDialogs";
 import { BACKLOG_TYPES, Pill, formatSeconds, formatWhen, personName, type OwnerEntry, type WorkEntry } from "./meta";
 import { useAuth } from "../../../services/AuthProvider";
 import {
@@ -91,12 +91,49 @@ export async function claimNextPage(token: string, skipId: number | null = null,
 export const ranOutMessage = (ranOut: string, now: string) =>
   `No more ${typePlural(ranOut)}. Now on ${typePlural(now)}.`;
 
-/** The next page waiting for the owner after this one, if any. */
-async function nextForReview(token: string, currentId: number) {
+// Entries the reviewer skipped in this run of reviewing. Kept for this tab only
+// (a refresh keeps them, closing the tab ends the run) and per account.
+// Starting a review from the Backlog page clears them, so they come back in
+// their usual place. Nothing about a skip is sent to the server.
+const skippedKey = (userId: unknown) => `mp-backlog-review-skipped:${userId ?? "me"}`;
+
+export function loadSkipped(userId: unknown): number[] {
+  try {
+    const ids = JSON.parse(sessionStorage.getItem(skippedKey(userId)) || "[]");
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+
+function addSkipped(userId: unknown, id: number) {
+  try {
+    const ids = loadSkipped(userId);
+    if (!ids.includes(id)) sessionStorage.setItem(skippedKey(userId), JSON.stringify([...ids, id]));
+  } catch {
+    // Blocked storage: the skip still moves on, it just isn't remembered.
+  }
+}
+
+export function clearSkipped(userId: unknown) {
+  try {
+    sessionStorage.removeItem(skippedKey(userId));
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/**
+ * The next page waiting for the owner after this one, passing over the ones
+ * skipped in this run. `skipped` is how many of those are still waiting, for
+ * the message when only they are left.
+ */
+async function nextForReview(token: string, currentId: number, skippedIds: number[]) {
   const queue = (await getBacklogReviewQueue(token)) || [];
   const entered = queue.filter((row) => row.status === "entered");
-  const next = entered.find((row) => row.id !== currentId);
-  return next ? next.id : null;
+  const next = entered.find((row) => row.id !== currentId && !skippedIds.includes(row.id));
+  const skipped = entered.filter((row) => skippedIds.includes(row.id)).length;
+  return { id: next ? next.id : null, skipped };
 }
 
 interface UseEntryFlowOptions {
@@ -125,7 +162,7 @@ interface UseEntryFlowOptions {
  * the title, the buttons at the right end of it, and their dialogs.
  *
  *  entry   Release to queue · Glossary · Return page · Submit & next
- *  review  3 of 41 · Glossary · Send back · Approve & next
+ *  review  3 of 41 · Glossary · Skip · Send back · Approve & next
  */
 export function useEntryFlow({ entry, mode, review, beforeFinish, hasOutputs, list = false }: UseEntryFlowOptions) {
   const { token, user } = useAuth();
@@ -135,7 +172,8 @@ export function useEntryFlow({ entry, mode, review, beforeFinish, hasOutputs, li
   const [cantReadOpen, setCantReadOpen] = useState(false);
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
-  const [position, setPosition] = useState<{ index: number; total: number } | null>(null);
+  const [skipOpen, setSkipOpen] = useState(false);
+  const [position, setPosition] = useState<{ index: number; total: number; skipped: number } | null>(null);
   const counting = useRef(true);
 
   // Time on the page, counted only while the tab is in view: a page left open
@@ -160,13 +198,15 @@ export function useEntryFlow({ entry, mode, review, beforeFinish, hasOutputs, li
         const queue = (await getBacklogReviewQueue(token)) || [];
         const entered = queue.filter((row) => row.status === "entered");
         const index = entered.findIndex((row) => row.id === entry.id);
-        setPosition({ index: index + 1, total: entered.length });
+        const skippedIds = loadSkipped(user?.id);
+        const skipped = entered.filter((row) => skippedIds.includes(row.id)).length;
+        setPosition({ index: index + 1, total: entered.length, skipped });
       } catch (error) {
         console.log("Error fetching the review queue:", error);
       }
     };
     fetchPosition();
-  }, [mode, token, entry]);
+  }, [mode, token, entry, user?.id]);
 
   const goToNextPage = async () => {
     const next = await claimNextPage(token, entry.id, loadWorkingOn(user?.id));
@@ -180,12 +220,26 @@ export function useEntryFlow({ entry, mode, review, beforeFinish, hasOutputs, li
   };
 
   const goToNextReview = async () => {
-    const next = await nextForReview(token, entry.id);
-    if (next) {
-      navigate(`/backlog/review/${next}`, { replace: true });
+    const next = await nextForReview(token, entry.id, loadSkipped(user?.id));
+    if (next.id) {
+      navigate(`/backlog/review/${next.id}`, { replace: true });
     } else {
-      toast.success("Nothing else is waiting for review.");
+      toast.success(next.skipped
+        ? `Nothing else is waiting for review. You skipped ${next.skipped} - open them from the Backlog page.`
+        : "Nothing else is waiting for review.");
       navigate("/backlog", { replace: true });
+    }
+  };
+
+  // Moves on without deciding: nothing is saved or sent, the page stays
+  // waiting for review.
+  const skip = async () => {
+    try {
+      addSkipped(user?.id, entry.id);
+      await goToNextReview();
+    } catch (error) {
+      console.log("Error skipping the page:", error);
+      toast.error("Failed to move to the next item.");
     }
   };
 
@@ -337,11 +391,17 @@ export function useEntryFlow({ entry, mode, review, beforeFinish, hasOutputs, li
       {position && position.index > 0 && (
         <span className="text-sm text-muted-foreground tabular-nums">
           {position.index} of {position.total}
+          {position.skipped > 0 && ` · ${position.skipped} skipped`}
         </span>
       )}
       <Button type="button" variant="outline" onClick={() => setGlossaryOpen(true)}>
         <BookOpen className="h-4 w-4 mr-2" />
         Glossary
+      </Button>
+      <Button type="button" variant="outline" onClick={() => setSkipOpen(true)} disabled={finishing}
+        title="Move to the next item without deciding; this one stays waiting for review">
+        <SkipForward className="h-4 w-4 mr-2" />
+        Skip
       </Button>
       <Button type="button" variant="outline" onClick={() => setSendBackOpen(true)}>
         <Undo2 className="h-4 w-4 mr-2" />
@@ -383,6 +443,9 @@ export function useEntryFlow({ entry, mode, review, beforeFinish, hasOutputs, li
         confirmLabel="Send back & next"
         onConfirm={sendBack}
       />
+      {mode === "review" && (
+        <SkipDialog open={skipOpen} setOpen={setSkipOpen} entryId={entry.id} list={list} onConfirm={skip} />
+      )}
     </>
   ) : null;
 

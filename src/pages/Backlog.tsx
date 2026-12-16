@@ -23,6 +23,7 @@ import {
   personName,
   priorityOf,
 } from "@/components/backlog/meta";
+import { clearSkipped } from "@/components/backlog/useEntryFlow";
 import { getImageUrl, listCountLabel } from "../../services/utils";
 import {
   backlogEntriesAPIPackage,
@@ -239,12 +240,19 @@ const Backlog = () => {
     }
   };
 
+  // Starting a review from here starts a new run: entries skipped in the last
+  // one come back in their usual place.
+  const startReview = (id: number) => {
+    clearSkipped(user?.id);
+    navigate(`/backlog/review/${id}`);
+  };
+
   // An entered page opens on the entry screen; a page nobody could read
   // opens its note, to put it back in the queue - with a better photo.
   const handleReview = () => {
-    if (single?.status === "entered") navigate(`/backlog/review/${single.id}`);
+    if (single?.status === "entered") startReview(single.id);
     else if (single?.status === "cant_read") setUnreadable(single);
-    else if (waitingIds.length) navigate(`/backlog/review/${waitingIds[0]}`);
+    else if (waitingIds.length) startReview(waitingIds[0]);
   };
 
   const business = metrics?.business;
@@ -302,7 +310,7 @@ const Backlog = () => {
                 )}
                 {isOwner && (
                   <Button variant="outline" disabled={waitingIds.length === 0}
-                    onClick={() => navigate(`/backlog/review/${waitingIds[0]}`)}>
+                    onClick={() => startReview(waitingIds[0])}>
                     <ClipboardCheck className="w-4 h-4 mr-2" />
                     Review entries · {waitingIds.length}
                   </Button>

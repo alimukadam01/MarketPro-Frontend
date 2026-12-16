@@ -96,6 +96,61 @@ export function NoteDialog({
   );
 }
 
+// -- Skip (review) -------------------------------------------------------------
+
+interface SkipDialogProps {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  entryId: number;
+  /** A stock list: its lines are saved as they are entered. */
+  list?: boolean;
+  onConfirm: () => Promise<void>;
+}
+
+/**
+ * The owner moves on without deciding. Skip itself saves nothing: unsaved
+ * edits to an invoice's fields and lines would otherwise land on a real
+ * invoice nobody has approved yet. What the page saves the moment it is done
+ * (payments, new customers or suppliers, stock-list lines) is already saved,
+ * and the message says so.
+ */
+export function SkipDialog({ open, setOpen, entryId, list = false, onConfirm }: SkipDialogProps) {
+  const [moving, setMoving] = useState(false);
+
+  const confirm = async () => {
+    setMoving(true);
+    try {
+      await onConfirm();
+      setOpen(false);
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  return (
+    <DialogUI.Dialog open={open} onOpenChange={setOpen}>
+      <DialogUI.DialogContent className="max-w-lg">
+        <DialogUI.DialogHeader>
+          <DialogUI.DialogTitle>Skip item #{entryId}?</DialogUI.DialogTitle>
+          <DialogUI.DialogDescription>
+            It stays waiting for review and you can open it from the Backlog page. It won't come up
+            again until you start reviewing from the Backlog page.{" "}
+            {list
+              ? "Lines you changed on this list are already saved and stay as they are."
+              : "Unsaved changes to the invoice's details and lines are dropped. Payments and new customers or suppliers you added here are already saved and stay."}
+          </DialogUI.DialogDescription>
+        </DialogUI.DialogHeader>
+        <DialogUI.DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+          <SubmitButton type="button" pending={moving} pendingLabel="Moving on…" onClick={confirm}>
+            Skip &amp; next
+          </SubmitButton>
+        </DialogUI.DialogFooter>
+      </DialogUI.DialogContent>
+    </DialogUI.Dialog>
+  );
+}
+
 // -- The glossary ------------------------------------------------------------
 
 type GlossaryTerm = {
