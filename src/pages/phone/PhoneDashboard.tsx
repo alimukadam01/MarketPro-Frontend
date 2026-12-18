@@ -111,7 +111,7 @@ export default function PhoneDashboard() {
       </div>
 
       <ChartCard
-        title="Total Sales"
+        title="Total Sales Invoiced"
         data={salesTrend.data ? salesTrend.data.trend : null}
         color="#00a000"
         loading={salesTrend.loading}

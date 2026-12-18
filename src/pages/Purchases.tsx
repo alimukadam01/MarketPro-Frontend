@@ -436,7 +436,7 @@ const Purchases = () => {
               error={!totalPendingPurchaseInvoicesLoading && totalPendingPurchaseInvoices == null}
             />
             <MetricCard
-              title="Pending Payment"
+              title="Pending Purchase Payment"
               value={formatCurrency(totalPendingPayment)}
               hint="As of today"
               valueClassName="text-red-600"
