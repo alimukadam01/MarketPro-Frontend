@@ -2958,10 +2958,10 @@ export const getReceivables = async (token) => {
  * balance first and then pending invoices, so "left on it" is what the pool
  * has not reached yet.
  */
-export const getOpeningBalances = async (token, party = "supplier") => {
+export const getOpeningBalances = async (token, side = "payable") => {
   try {
     const res = await apiClient.get(
-      `accounting-kpis/opening-balances/?party=${party}`,
+      `accounting-kpis/opening-balances/?side=${side}`,
       { headers: { Authorization: token } },
     );
     if (res.status === 200) {
