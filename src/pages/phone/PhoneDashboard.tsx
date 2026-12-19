@@ -14,7 +14,7 @@ import {
   getSalesTrend,
   getExpensesTrend,
 } from "../../../services/api";
-import { formatCurrency } from "../../../services/utils";
+import { advancesLine, formatCurrency } from "../../../services/utils";
 import { ALL_TIME, CARD_PERIODS, periodHint, withPeriod } from "../../../services/periods";
 
 // The figures come from plain-JS API helpers, so they are untyped here the
@@ -52,11 +52,12 @@ export default function PhoneDashboard() {
   const expensesTrend = usePeriodFetch<Summary>((p) => getExpensesTrend(token, p), period,
     "Error fetching the expenses trend");
 
-  const salesCard = (title: string, field: string) => (
+  const salesCard = (title: string, field: string, detailField?: string) => (
     <MetricCard
       {...SMALL_CARD}
       title={title}
       value={sales.data ? formatCurrency(sales.data[field]) : null}
+      detail={detailField ? advancesLine(sales.data?.[detailField]) : undefined}
       loading={sales.loading}
       valueLoading={sales.refreshing}
       error={sales.error}
@@ -97,7 +98,7 @@ export default function PhoneDashboard() {
 
       <div className="grid grid-cols-2 gap-3">
         {salesCard("Sales Invoiced", "sales_invoiced")}
-        {salesCard("Payments Received", "payments_received")}
+        {salesCard("Payments Received", "payments_received", "advances_received")}
         <MetricCard
           {...SMALL_CARD}
           title="Purchases Invoiced"
@@ -110,7 +111,7 @@ export default function PhoneDashboard() {
       </div>
 
       <ChartCard
-        title="Total Sales"
+        title="Total Sales Invoiced"
         data={salesTrend.data ? salesTrend.data.trend : null}
         color="#00a000"
         loading={salesTrend.loading}

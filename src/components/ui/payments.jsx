@@ -85,7 +85,7 @@ function Payments({
   accountsLoader = null,
   liveApi = null,
   // The invoice's date (YYYY-MM-DD). A payment on an invoice can't be dated
-  // before it; money paid ahead is a Customer or Supplier Payment.
+  // before it; money paid ahead is a Payment Received or Payment Made.
   invoiceDate = null,
 }) {
   const { token, getPermissions } = useAuth();
@@ -574,7 +574,7 @@ function Payments({
             <p className="text-xs text-red-600">
               A payment on an invoice can't be dated before the invoice (
               {formatDate(invoiceDate)}). Record money paid in advance as a{" "}
-              {isSalesPayment ? "Customer Payment" : "Supplier Payment"}.
+              {isSalesPayment ? "Payment Received" : "Payment Made"}.
             </p>
           ) : fromKhaata > 0 && !isFullyRecorded ? (
             <p className="text-xs text-muted-foreground">

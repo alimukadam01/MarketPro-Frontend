@@ -14,6 +14,7 @@ import {
   PaymentStatusMap,
   listCountLabel,
   formatCurrency,
+  advancesLine,
 } from "../../services/utils";
 import { PAGE_PERIODS, periodHint } from "../../services/periods";
 import { useAuth } from "../../services/AuthProvider"
@@ -363,7 +364,9 @@ const Sales = () => {
           </div>
 
           {/* Key Metrics Cards - from the same rows the table shows. Invoiced
-              is what was billed; received is the money that came in. */}
+              is what was billed; received is the money that settled sales,
+              with Advances under it: money received that has not settled a
+              sale yet. */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
             <MetricCard
               title="Sales Invoiced"
@@ -376,6 +379,7 @@ const Sales = () => {
             <MetricCard
               title="Payments Received"
               value={formatCurrency(summary?.payments_received)}
+              detail={advancesLine(summary?.advances_received)}
               hint={periodHint(summary?.period, summary?.filtered)}
               loading={list.summaryLoading}
               error={list.summaryError}

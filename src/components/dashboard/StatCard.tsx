@@ -45,7 +45,7 @@ export function StatCard({
   title, loading = false, error = false, className, titleClassName, titleAside, action, children,
 }: StatCardProps) {
   return (
-    <div className={cn("bg-card rounded-lg p-6 border animate-in fade-in duration-300", className)}>
+    <div className={cn("bg-card rounded-lg p-[18px] border animate-in fade-in duration-300", className)}>
       {/* The title is a heading's size and weight, on the 32px line the
           period switch sits on, so the two read as one row whether or not
           there is one. */}

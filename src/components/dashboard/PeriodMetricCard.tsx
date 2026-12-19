@@ -17,6 +17,8 @@ interface PeriodMetricCardProps {
   fetcher: (period: Period) => Promise<Summary | null>;
   /** Picks this card's figure out of the response, formatted. */
   pick: (data: Summary) => string | number;
+  /** Picks the card's second line, if it has one: "Advances PKR 2,000". */
+  pickDetail?: (data: Summary) => string;
   errorMessage: string;
   /** Passed to the card, e.g. a column span. */
   className?: string;
@@ -30,7 +32,7 @@ interface PeriodMetricCardProps {
  * about one figure and keeps its own period, so it fetches for itself.
  */
 export function PeriodMetricCard({
-  title, storageKey, defaultPeriod, fetcher, pick, errorMessage, periodOptions = CARD_PERIODS, className,
+  title, storageKey, defaultPeriod, fetcher, pick, pickDetail, errorMessage, periodOptions = CARD_PERIODS, className,
 }: PeriodMetricCardProps) {
   const [period, setPeriod] = usePersistentPeriod(storageKey, defaultPeriod);
   const { data, loading, refreshing, error } = usePeriodFetch(fetcher, period, errorMessage);
@@ -40,6 +42,7 @@ export function PeriodMetricCard({
       title={title}
       className={className}
       value={data ? pick(data) : null}
+      detail={pickDetail ? (data ? pickDetail(data) : " ") : undefined}
       // The period in words under the figure. A fetcher that combines
       // several figures may hand back `period_label` instead of a period.
       hint={data && !data.period && data.period_label ? data.period_label : periodHint(data?.period)}

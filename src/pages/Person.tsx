@@ -477,7 +477,7 @@ const Person = () => {
 
             <div className="flex items-center gap-3 shrink-0">
               {canSeeAccounting && (
-                <Button disabled={!customer && !supplier} onClick={() => setPayOpen(true)}>
+                <Button disabled={!person} onClick={() => setPayOpen(true)}>
                   <Plus className="w-4 h-4 mr-2" />
                   Record Payment
                 </Button>
@@ -679,9 +679,9 @@ const Person = () => {
             />
           )}
 
-          {canSeeAccounting && (customer || supplier) && (
+          {canSeeAccounting && person && (
             <RecordPaymentDialog
-              personId={person?.id ?? null}
+              personId={person.id}
               customer={customer}
               supplier={supplier}
               partyName={name}

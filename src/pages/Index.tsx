@@ -17,7 +17,7 @@ import {
   getExpensesTrend,
 } from '../../services/api'
 import { toast } from "react-toastify";
-import { formatCurrency } from "../../services/utils";
+import { advancesLine, formatCurrency } from "../../services/utils";
 import { withPeriod } from "../../services/periods";
 
 const Index = () => {
@@ -111,7 +111,7 @@ const Index = () => {
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-6">
             <div className="grid grid-cols-1 gap-6 min-w-0">
               <PeriodChartCard
-                title="Total Sales"
+                title="Total Sales Invoiced"
                 storageKey="dashboard-sales-trend"
                 defaultPeriod={{ key: "month" }}
                 fetcher={(period) => getSalesTrend(token, period)}
@@ -158,6 +158,7 @@ const Index = () => {
                 defaultPeriod={{ key: "today" }}
                 fetcher={salesFor}
                 pick={(data: { payments_received: number }) => formatCurrency(data.payments_received)}
+                pickDetail={(data: { advances_received: number }) => advancesLine(data.advances_received)}
                 errorMessage="Error fetching payments received"
               />
               <PeriodMetricCard
