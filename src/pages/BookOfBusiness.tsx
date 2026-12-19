@@ -246,9 +246,12 @@ const BookOfBusiness = () => {
                         </div>
                     ) : (
                         <>
-                            {/* Key figures for the period. Receivable and
-                                payable are balances, so they show today's. */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {/* Key figures for the period, five to a row.
+                                Receivable and payable are balances, so they
+                                show today's. A loan card's Paid back is what
+                                was paid off any such loan in the period,
+                                by name or by the khaata. */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                                 <MetricCard
                                     title="Money In"
                                     value={formatCurrency(dayBook?.total_money_in)}
@@ -266,6 +269,23 @@ const BookOfBusiness = () => {
                                     valueLoading={refreshing}
                                   />
                                 <MetricCard
+                                    title="Profit (estimated)"
+                                    value={formatCurrency(summary?.profit?.profit)}
+                                    // Returns come off profit in the month they came back (fix plan 6.1).
+                                    hint={[
+                                        hint,
+                                        summary?.profit?.sales_returns
+                                            ? `after ${formatCurrency(summary.profit.sales_returns)} sales returns`
+                                            : null,
+                                        summary?.profit?.sales_tax
+                                            ? `excludes ${formatCurrency(summary.profit.sales_tax)} sales tax`
+                                            : null,
+                                    ].filter(Boolean).join(" · ") || undefined}
+                                    loading={summaryLoading}
+                                    error={summaryFailed}
+                                    valueLoading={refreshing}
+                                  />
+                                <MetricCard
                                     title="Credit Extended"
                                     value={formatCurrency(summary?.credit_extended)}
                                     hint={hint}
@@ -274,8 +294,9 @@ const BookOfBusiness = () => {
                                     valueLoading={refreshing}
                                   />
                                 <MetricCard
-                                    title="Credit Recovered"
-                                    value={formatCurrency(summary?.money_in?.udhaar_recovered)}
+                                    title="Loans Received"
+                                    value={formatCurrency(summary?.loans?.received?.amount)}
+                                    detail={`Paid back ${formatCurrency(summary?.loans?.received?.paid_back)}`}
                                     hint={hint}
                                     loading={summaryLoading}
                                     error={summaryFailed}
@@ -304,18 +325,18 @@ const BookOfBusiness = () => {
                                     valueLoading={refreshing}
                                   />
                                 <MetricCard
-                                    title="Profit (estimated)"
-                                    value={formatCurrency(summary?.profit?.profit)}
-                                    // Returns come off profit in the month they came back (fix plan 6.1).
-                                    hint={[
-                                        hint,
-                                        summary?.profit?.sales_returns
-                                            ? `after ${formatCurrency(summary.profit.sales_returns)} sales returns`
-                                            : null,
-                                        summary?.profit?.sales_tax
-                                            ? `excludes ${formatCurrency(summary.profit.sales_tax)} sales tax`
-                                            : null,
-                                    ].filter(Boolean).join(" · ") || undefined}
+                                    title="Credit Recovered"
+                                    value={formatCurrency(summary?.money_in?.udhaar_recovered)}
+                                    hint={hint}
+                                    loading={summaryLoading}
+                                    error={summaryFailed}
+                                    valueLoading={refreshing}
+                                  />
+                                <MetricCard
+                                    title="Loans Given"
+                                    value={formatCurrency(summary?.loans?.given?.amount)}
+                                    detail={`Paid back ${formatCurrency(summary?.loans?.given?.paid_back)}`}
+                                    hint={hint}
                                     loading={summaryLoading}
                                     error={summaryFailed}
                                     valueLoading={refreshing}

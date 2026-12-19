@@ -80,7 +80,7 @@ export function MetricCard({
     >
       {/* tabular-nums keeps every digit the same width, so the figure does
           not shiver sideways as it rolls. */}
-      <div className={cn("text-3xl font-bold tabular-nums", valueClassName)}>
+      <div className={cn("text-[26px] leading-8 font-bold tabular-nums", valueClassName)}>
         {error && !loading && !valueLoading ? "—" : <RollingValue value={value} />}
       </div>
       {detail && <p className="mt-1 text-sm font-medium tabular-nums text-muted-foreground">{detail}</p>}

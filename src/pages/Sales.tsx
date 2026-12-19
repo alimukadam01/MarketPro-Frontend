@@ -367,7 +367,7 @@ const Sales = () => {
               is what was billed; received is the money that settled sales,
               with Advances under it: money received that has not settled a
               sale yet. */}
-          <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
             <MetricCard
               title="Sales Invoiced"
               value={formatCurrency(summary?.sales_invoiced)}
@@ -380,17 +380,6 @@ const Sales = () => {
               title="Payments Received"
               value={formatCurrency(summary?.payments_received)}
               detail={advancesLine(summary?.advances_received)}
-              hint={periodHint(summary?.period, summary?.filtered)}
-              loading={list.summaryLoading}
-              error={list.summaryError}
-              valueLoading={list.summaryRefreshing}
-            />
-            {/* Loans are not sales: money that paid a loan back. A search
-                or a filter picks invoices and a loan names none, so
-                then the card shows a dash. */}
-            <MetricCard
-              title="Loans Recovered"
-              value={summary?.loans_recovered == null ? (summary ? "—" : null) : formatCurrency(summary.loans_recovered)}
               hint={periodHint(summary?.period, summary?.filtered)}
               loading={list.summaryLoading}
               error={list.summaryError}

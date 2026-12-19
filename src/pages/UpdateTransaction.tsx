@@ -666,7 +666,7 @@ const UpdateTransaction = () => {
                                                     value={field.value}
                                                     disabled={isSourceLinked || isRepaidLoan}
                                                 >
-                                                    <SelectTrigger>
+                                                    <SelectTrigger className={isRepaidLoan ? "bg-muted disabled:opacity-100 disabled:text-foreground" : undefined}>
                                                         <SelectValue placeholder="Select transaction type" />
                                                     </SelectTrigger>
                                                     <SelectContent>

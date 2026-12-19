@@ -25,6 +25,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../services/AuthProvider";
 import {
     getCashInHand,
+    getTransactionsDeletePreview,
     getTransactionsSummary,
     getCashTrend,
     transactionsAPIPackage,
@@ -39,6 +40,7 @@ import {
   ACCESS_DENIED_MESSAGE,
 } from "../../services/utils";
 import { Spinner } from "@/components/ui/spinner";
+import LoanDeleteDialog from "@/components/ui/loan-delete-dialog";
 import { SearchField } from "@/components/ui/search-field";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
 import { useListPeriod, useOnChange } from "@/hooks/use-period";
@@ -229,39 +231,46 @@ const Accounting = () => {
 
     const [deleting, setDeleting] = useState(false);
 
+    // The loans in the selection, waiting on the warning: deleting a loan
+    // deletes its recoveries or repayments too (owner, 19 Dec 2026).
+    const [loanWarning, setLoanWarning] = useState(null);
+
+    const deleteSelected = async () => {
+        setDeleting(true);
+        try {
+            const is_deleted = selectedRows.length > 1
+                ? await transactionsAPIPackage.bulkDelete(token, selectedRows, "transaction")
+                : await transactionsAPIPackage.delete(token, selectedRows[0]);
+
+            if (is_deleted) {
+                toast.success("Transactions deleted successfully.");
+                setIsDeleted(!isDeleted);
+                setSelectedRows([]);
+                setLoanWarning(null);
+            } else {
+                toast.error("Failed to delete transactions.");
+            }
+        } catch (error) {
+            toast.error("Failed to delete transactions.");
+            console.log(error);
+        } finally {
+            setDeleting(false);
+        }
+    };
+
     const handleDeletion = async () => {
-    setDeleting(true);
-    try {
-          if (selectedRows.length <= 0) return;
-
-          let is_deleted = false;
-          try {
-              if (selectedRows.length > 1) {
-                  is_deleted = await transactionsAPIPackage.bulkDelete(
-                      token,
-                      selectedRows,
-                      "transaction"
-                  );
-              } else {
-                  is_deleted = await transactionsAPIPackage.delete(token, selectedRows[0]);
-              }
-
-              if (is_deleted) {
-                  toast.success("Transactions deleted successfully.");
-                  setIsDeleted(!isDeleted);
-                  setSelectedRows([]);
-              } else {
-                  toast.error("Failed to delete transactions.");
-              }
-          } catch (error) {
-              toast.error("Failed to delete transactions.");
-              console.log(error);
-          }
-    
-    } finally {
-      setDeleting(false);
-    }
-  };
+        if (selectedRows.length <= 0) return;
+        setDeleting(true);
+        const preview = await getTransactionsDeletePreview(token, selectedRows);
+        setDeleting(false);
+        if (!preview) {
+            toast.error("Could not check what would be deleted. Nothing was deleted.");
+        } else if (preview.loans.length > 0) {
+            setLoanWarning(preview);
+        } else {
+            await deleteSelected();
+        }
+    };
 
     const handleUpdateClick = () => {
         if (selectedRows.length !== 1) return;
@@ -568,6 +577,13 @@ const Accounting = () => {
                                 />
                             ) : null}
                             </div>
+
+                            <LoanDeleteDialog
+                                preview={loanWarning}
+                                deleting={deleting}
+                                onCancel={() => setLoanWarning(null)}
+                                onConfirm={deleteSelected}
+                            />
 
                             <CustomFilter
                                 title="Filter Transactions"

@@ -387,11 +387,11 @@ const Purchases = () => {
             </div>
           </div>
 
-          {/* Key Metrics Cards. The first four come from the rows the table
-              shows, in the period; the two pending figures are balances, so
-              they never follow the period. Payments Made carries Advances,
+          {/* Key Metrics Cards, five to a row. Invoiced, made and raised come
+              from the rows the table shows, in the period; the two pending
+              figures are balances, so they never follow the period. Payments Made carries Advances,
               money paid that has not yet settled a purchase. */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
             <MetricCard
               title="Purchases Invoiced"
               value={formatCurrency(summary?.purchases_invoiced)}
@@ -409,24 +409,13 @@ const Purchases = () => {
               error={list.summaryError}
               valueLoading={list.summaryRefreshing}
             />
-            {/* Loans are not purchases: money that paid a loan back. A search
-                or a filter picks invoices and a loan names none, so
-                then the card shows a dash. */}
             <MetricCard
-              title="Loans Repaid"
-              value={summary?.loans_repaid == null ? (summary ? "—" : null) : formatCurrency(summary.loans_repaid)}
-              hint={periodHint(summary?.period, summary?.filtered)}
-              loading={list.summaryLoading}
-              error={list.summaryError}
-              valueLoading={list.summaryRefreshing}
-            />
-            <MetricCard
-              title="Invoices Raised"
-              value={summary?.invoices_raised}
-              hint={periodHint(summary?.period, summary?.filtered)}
-              loading={list.summaryLoading}
-              error={list.summaryError}
-              valueLoading={list.summaryRefreshing}
+              title="Pending Purchase Payment"
+              value={formatCurrency(totalPendingPayment)}
+              hint="As of today"
+              valueClassName="text-red-600"
+              loading={totalPendingPaymentLoading}
+              error={!totalPendingPaymentLoading && totalPendingPayment == null}
             />
             <MetricCard
               title="Pending Invoices"
@@ -436,12 +425,12 @@ const Purchases = () => {
               error={!totalPendingPurchaseInvoicesLoading && totalPendingPurchaseInvoices == null}
             />
             <MetricCard
-              title="Pending Purchase Payment"
-              value={formatCurrency(totalPendingPayment)}
-              hint="As of today"
-              valueClassName="text-red-600"
-              loading={totalPendingPaymentLoading}
-              error={!totalPendingPaymentLoading && totalPendingPayment == null}
+              title="Invoices Raised"
+              value={summary?.invoices_raised}
+              hint={periodHint(summary?.period, summary?.filtered)}
+              loading={list.summaryLoading}
+              error={list.summaryError}
+              valueLoading={list.summaryRefreshing}
             />
           </div>
 

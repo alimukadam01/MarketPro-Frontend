@@ -43,26 +43,27 @@ import {
  * the backend whenever a pending cheque is involved, and the write would 400.
  *
  * The direction is a toggle inside the dialog: "<name> pays you" settles
- * Receivable, "You pay <name>" Payable. The sides are the person's: money
- * first pays back the other khaata's advance (a customer's advance when you
- * pay them, what a supplier holds when they pay you), then goes to the
- * role on that side. A direction with neither is shown but disabled.
+ * Receivable, "You pay <name>" Payable. The sides are the person's: the
+ * on-account money clears this side's dues, then pays back the other side's
+ * advance, then stays as credit. The khaata works that out; it is recorded as
+ * one Payment Received or Payment Made, never a refund (owner, 19 Dec 2026).
+ * Both directions are open to anyone, customer, supplier or neither (owner,
+ * 19 Dec 2026): without the role on a side there is nothing to tick, and the
+ * whole amount goes on account as the person's own payment.
  */
 function RecordPaymentDialog({ personId, customer, supplier, partyName, open, setOpen, onRecorded }) {
   const { token } = useAuth();
-  // A role's balance below zero is the other side's advance.
-  const canReceive = !!customer || (supplier?.balance || 0) < 0;
-  const canPay = !!supplier || (customer?.balance || 0) < 0;
-  const defaultParty = customer && canReceive ? "customer" : canPay ? "supplier" : "customer";
+  const defaultParty = supplier && !customer ? "supplier" : "customer";
   const [party, setParty] = useState(defaultParty);
   const isSupplier = party === "supplier";
-  // The other side's advance this payment pays back first, from the server.
+  const hasRole = isSupplier ? !!supplier : !!customer;
+  // The other side's advance this payment can pay back, from the server.
   const [advanceRoom, setAdvanceRoom] = useState(0);
 
   const [items, setItems] = useState([]);
-  // What on-account money can still reach on the opening balance, pending
-  // cheques held back. Only used to tell dues from credit in the preview.
-  const [openingRoom, setOpeningRoom] = useState(0);
+  // Everything this side still owes, loans and notes included. Only used to
+  // tell dues, advance and credit apart in the preview.
+  const [owed, setOwed] = useState(0);
   const [picked, setPicked] = useState({});
   const [order, setOrder] = useState("oldest");
   const [amount, setAmount] = useState("");
@@ -129,7 +130,7 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
   useEffect(() => {
     if (!open || !token || !personId) return;
     setItems([]);
-    setOpeningRoom(0);
+    setOwed(0);
     setAdvanceRoom(0);
     setPicked({});
     // A reply for the side just left must not land on the new one.
@@ -144,7 +145,7 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
         if (stale) return;
         if (res) {
           setItems(res.items || []);
-          setOpeningRoom(Number(res.opening_balance?.room) || 0);
+          setOwed(Number(res.owed) || 0);
           setAdvanceRoom(Number(res.advance?.room) || 0);
         } else {
           toast.error("Failed to fetch what this payment can settle.");
@@ -212,24 +213,13 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
   // stays clickable - unticking is how the user frees money up again.
   const exhausted = allocation.entered > 0 && allocation.left === 0;
 
-  // The on-account part settles the opening balance and then whatever the
-  // ticked invoices left open, oldest first; past that it is credit. Only a
-  // preview - the khaata works it out on every read.
-  // What the ticked items leave pays back the other side's advance first;
-  // only the rest goes on account.
-  const refund = Math.min(allocation.left, advanceRoom);
-  const onAccount = allocation.left - refund;
-  // Without the role on this side nothing can be ticked, but the money is
-  // still the person's: the rest goes on account (plan R3).
-  // What is still owed once the khaata has settled; an invoice the khaata
-  // covers can still be paid by name, which hands its share back.
-  const duesLeft =
-    openingRoom +
-    allocation.rows.reduce(
-      (sum, row) => sum + Math.max((row.item.owed ?? row.item.room) - row.applied, 0),
-      0,
-    );
-  const advance = Math.max(onAccount - duesLeft, 0);
+  // What the ticked items leave goes on account: this side's other dues,
+  // oldest first, then the other side's advance, and the rest is credit. Only
+  // a preview - the khaata works it out on every read.
+  const onAccount = allocation.left;
+  const toDues = Math.min(onAccount, Math.max(owed - allocation.allocated, 0));
+  const paysBack = Math.min(onAccount - toDues, advanceRoom);
+  const credit = onAccount - toDues - paysBack;
 
   const records = allocation.rows
     .filter((row) => row.applied > 0)
@@ -242,20 +232,10 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
       };
     });
 
-  if (refund > 0) {
-    records.push({
-      type: isSupplier ? "Sales Return Refund" : "Purchase Return Refund",
-      target: isSupplier
-        ? "Pays back their advance as a customer"
-        : "Collects what they hold as a supplier",
-      amount: refund,
-    });
-  }
-
   if (onAccount > 0) {
     records.push({
       type: isSupplier ? "Payment Made" : "Payment Received",
-      target: onAccountWord(onAccount, advance, isCheque),
+      target: onAccountWord({ toDues, paysBack, credit, isSupplier, isCheque }),
       amount: onAccount,
     });
   }
@@ -345,19 +325,17 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
     </button>
   );
 
-  // One half of the direction toggle; a side without its role stays visible
-  // but cannot be picked.
-  const direction = (value, label, enabled) => (
+  // One half of the direction toggle.
+  const direction = (value, label) => (
     <button
       type="button"
       aria-pressed={party === value}
-      disabled={!enabled}
       onClick={() => setParty(value)}
       className={`h-9 truncate rounded-md px-3 text-sm font-medium transition-colors ${
         party === value
           ? "bg-background text-foreground shadow-sm"
           : "text-muted-foreground"
-      } ${!enabled ? "cursor-not-allowed opacity-50" : ""}`}
+      }`}
     >
       {label}
     </button>
@@ -384,21 +362,14 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
             aria-label="Direction"
             className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
           >
-            {direction("customer", `${partyName || "They"} pays you`, canReceive)}
-            {direction("supplier", `You pay ${partyName || "them"}`, canPay)}
+            {direction("customer", `${partyName || "They"} pays you`)}
+            {direction("supplier", `You pay ${partyName || "them"}`)}
           </div>
-          {(!canReceive || !canPay) && (
-            <p className="text-xs text-muted-foreground">
-              {!canReceive
-                ? `${partyName || "They"} pays you needs the customer role.`
-                : `You pay ${partyName || "them"} needs the supplier role.`}
-            </p>
-          )}
           {advanceRoom > 0 && (
             <p className="text-xs text-muted-foreground">
               {isSupplier
-                ? `Pays back their ${formatCurrency(advanceRoom)} advance as a customer first.`
-                : `Collects the ${formatCurrency(advanceRoom)} they hold as a supplier first.`}
+                ? `They paid you ${formatCurrency(advanceRoom)} in advance. This payment can return it.`
+                : `You paid them ${formatCurrency(advanceRoom)} in advance. This payment can return it.`}
             </p>
           )}
         </div>
@@ -471,8 +442,9 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
               <div className="flex max-h-[220px] min-h-[184px] flex-col gap-2 overflow-y-auto">
                 {allocation.rows.length === 0 && (
                   <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-                    No open invoices or loans for {partyName}. The whole amount goes on
-                    account.
+                    {hasRole
+                      ? `No open invoices or loans for ${partyName}. The whole amount goes on account.`
+                      : `${partyName || "They"} is not a ${party}, so there is nothing to tick. The whole amount goes on account.`}
                   </p>
                 )}
 
@@ -707,16 +679,18 @@ function RecordPaymentDialog({ personId, customer, supplier, partyName, open, se
   );
 }
 
-/**
- * Where the on-account part goes. `advance` is the share beyond everything
- * the party still owes, which stays on the khaata as credit.
- */
-function onAccountWord(onAccount, advance, isCheque) {
+/** Where the on-account part goes: dues first, then the advance, then credit. */
+function onAccountWord({ toDues, paysBack, credit, isSupplier, isCheque }) {
   const when = isCheque ? " when the cheque clears" : "";
-  if (advance <= 0) return `On account · settles the oldest dues${when}`;
-  if (advance >= onAccount) return `On account · kept as credit${when}`;
-  const dues = onAccount - advance;
-  return `On account · ${dues.toLocaleString()} settles dues, ${advance.toLocaleString()} kept as credit${when}`;
+  const parts = [
+    [toDues, "settles the oldest dues"],
+    [paysBack, isSupplier ? "returns their advance" : "returns your advance"],
+    [credit, "kept as credit"],
+  ].filter(([amount]) => amount > 0);
+  const words = parts.map(([amount, text]) =>
+    parts.length === 1 ? text : `${amount.toLocaleString()} ${text}`,
+  );
+  return `On account · ${words.join(", ")}${when}`;
 }
 
 /**

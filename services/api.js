@@ -3402,6 +3402,24 @@ export const getBookSummary = async (token, period) => {
   return data ? data.daily_summary : null;
 };
 
+/**
+ * The loans deleting these transactions would take, each with the recoveries
+ * or repayments that go with it: { loans, others }, or null on failure.
+ */
+export const getTransactionsDeletePreview = async (token, ids) => {
+  try {
+    const res = await apiClient.post(
+      "/transactions/delete-preview/",
+      { transaction_ids: ids },
+      { headers: { Authorization: token } },
+    );
+    return res.status === 200 ? res.data : null;
+  } catch (error) {
+    console.log("Error loading the delete preview:", error);
+    return null;
+  }
+};
+
 // ── People (one record per person; customer and supplier are roles) ────────────
 
 export const peopleAPIPackage = new APIPackage("people");

@@ -34,7 +34,9 @@ const cols = [
 
 // Both sides at once (People, register #25): every row says which side it is
 // on, and each side keeps its own running balance - never one netted figure.
-// "both": an advance applied, one row lowering both sides (owner, 13 Dec 2026).
+// "both": one row that moves both sides - an advance applied (owner, 13 Dec
+// 2026), or a payment that clears one side and leaves the rest on the other
+// (K16, 19 Dec 2026).
 const SIDE_LABEL = { receivable: "Receivable", payable: "Payable", both: "Both" };
 const bothCols = [
     { key: "id", label: "ID" },
