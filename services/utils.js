@@ -376,13 +376,19 @@ export function transformExpense(data) {
 
 export const TransactionTypeMap = {
   sale_payment: "Sale Payment",
+  // Person payments (khaata engine plan, R3): on-account money in or out
+  // belongs to the person and settles their oldest debts on that side.
+  payment_received: "Payment Received",
+  payment_made: "Payment Made",
+  // The codes they replaced. Every stored row was renamed, but older audit
+  // events still carry these, so they keep a label.
   customer_receipt: "Customer Payment",
+  supplier_payment: "Supplier Payment",
   purchase_return_refund: "Purchase Return Refund",
   owner_capital: "Owner Capital",
   loan_received: "Loan Received",
   other_income: "Other Income",
   purchase_payment: "Purchase Payment",
-  supplier_payment: "Supplier Payment",
   sales_return_refund: "Sales Return Refund",
   expense: "Expense",
   salary_payment: "Salary Payment",
@@ -411,6 +417,35 @@ export const loanRepaidByType = (type) =>
   Object.keys(LoanRepaidBy).find((loanType) => LoanRepaidBy[loanType] === type) || null;
 
 /**
+ * What a recovery or repayment naming this loan may still take (K3): the
+ * loan less what the repayments naming it have taken (`loan_repaid`, pending
+ * cheques included). `own` adds back the amount of the repayment being edited.
+ */
+export const loanLeft = (loan, own = 0) =>
+  Math.max(Number(loan?.amount || 0) - Number(loan?.loan_repaid || 0) + Number(own || 0), 0);
+
+/** What money beyond a loan is recorded as instead (K3). */
+export const loanOnAccountLabel = (loanType) =>
+  loanType === "loan_given" ? "Payment Received" : "Payment Made";
+
+/**
+ * Why a recovery or repayment of `amount` on `day` can't name `loan`, or
+ * null. The server says the same (accounts/loans.py); this only says it
+ * before the round trip.
+ */
+export const loanRepaymentError = (loan, loanType, amount, day, own = 0) => {
+  if (!loan) return null;
+  if (day && loan.date && day < loan.date) {
+    return `A loan ${loanType === "loan_given" ? "recovery" : "repayment"} can't be dated before its loan (${formatDate(loan.date)}).`;
+  }
+  const left = loanLeft(loan, own);
+  if (Number(amount) > left) {
+    return `This loan can take at most ${formatCurrency(left)} more. Record anything beyond it as a ${loanOnAccountLabel(loanType)}.`;
+  }
+  return null;
+};
+
+/**
  * Notes move no money: no account, no payment method, no cheque, always
  * cleared. A credit note lowers the party's khaata, a debit note raises it,
  * and the khaata settles either against the opening balance first and then
@@ -434,11 +469,11 @@ export const isNoteType = (type) => NoteTransactionTypes.includes(type);
  */
 export const TransactionTypeGroups = {
   "Money In": [
-    "sale_payment", "customer_receipt", "purchase_return_refund",
+    "sale_payment", "payment_received", "purchase_return_refund",
     "owner_capital", "loan_received", "loan_recovered", "other_income",
   ],
   "Money Out": [
-    "purchase_payment", "supplier_payment", "sales_return_refund",
+    "purchase_payment", "payment_made", "sales_return_refund",
     "expense", "owner_drawings",
     "loan_given", "loan_repayment", "other_payment",
   ],
@@ -446,16 +481,18 @@ export const TransactionTypeGroups = {
   "Notes": NoteTransactionTypes,
 };
 
-// The khaata rules, mirroring Transaction.PARTY_EFFECTS on the backend: the
-// types that sit on a party's khaata without naming an invoice, which party
-// each names, and which way it moves their balance ("settles" takes debt
-// off, "adds" puts it back on). The lists below are read from this.
+// The khaata rules, mirroring accounts/khaata/types.py on the backend: the
+// types that sit on a person's khaata without naming a document, the side
+// each sits on (as its role: "customer" = Receivable, "supplier" = Payable),
+// and which way it moves the balance ("settles" takes debt off, "adds" puts
+// it back on). byPerson types name the person, whatever roles they hold;
+// the rest name the role they belong to. The lists below are read from this.
 export const PartyTypeEffects = {
-  customer_receipt: { party: "customer", effect: "settles", kind: "payment" },
+  payment_received: { party: "customer", effect: "settles", kind: "payment", byPerson: true },
   customer_credit_note: { party: "customer", effect: "settles", kind: "credit_note" },
   sales_return_refund: { party: "customer", effect: "adds", kind: "refund" },
   customer_debit_note: { party: "customer", effect: "adds", kind: "debit_note" },
-  supplier_payment: { party: "supplier", effect: "settles", kind: "payment" },
+  payment_made: { party: "supplier", effect: "settles", kind: "payment", byPerson: true },
   supplier_credit_note: { party: "supplier", effect: "settles", kind: "credit_note" },
   purchase_return_refund: { party: "supplier", effect: "adds", kind: "refund" },
   supplier_debit_note: { party: "supplier", effect: "adds", kind: "debit_note" },
@@ -496,6 +533,15 @@ export const AccountTypeMap = {
  */
 export const formatCurrency = (amount) =>
   `PKR ${Number(amount || 0).toLocaleString()}`;
+
+// The second line of the Payments Received / Payments Made cards: person
+// payments the khaata has not yet settled against anything. null when a
+// search or a filter is on (an advance names no invoice); blank while loading,
+// so the card keeps its height.
+export const advancesLine = (amount) => {
+  if (amount === undefined) return " ";
+  return amount === null ? "Advances —" : `Advances ${formatCurrency(amount)}`;
+};
 
 // A unit cost: always 2 decimals (fix plan 5.4 stores costs at 2 dp).
 export const formatUnitCost = (amount) =>
@@ -566,8 +612,15 @@ export const partyStatementText = (name, ledger) => {
   const lines = (ledger?.rows || []).map((row) => {
     // Debit and Credit as the server puts them for the row's side (fix plan
     // 3.1): a loan received reads as a Credit. Oldest first, as statements go.
-    const amount = row.debit ? `Debit ${row.debit}` : `Credit ${row.credit}`;
+    const amount = row.debit && row.credit
+      ? `Debit ${row.debit}  Credit ${row.credit}`
+      : row.debit ? `Debit ${row.debit}` : `Credit ${row.credit}`;
     if (bothSides) {
+      // An advance applied lowers both sides in one row (owner, 13 Dec 2026).
+      if (row.side === "both") {
+        return `${formatDate(row.date)}  Both  ${row.description}  ${amount}  ` +
+          `Receivable ${row.receivable_balance}  Payable ${row.payable_balance}`;
+      }
       const side = row.side === "payable" ? "Payable" : "Receivable";
       const balance = row.side === "payable" ? row.payable_balance : row.receivable_balance;
       return `${formatDate(row.date)}  ${side}  ${row.description}  ${amount}  Balance ${balance}`;
@@ -715,8 +768,8 @@ export const formatPartyLabel = (party) =>
  * Type. Types absent from this map refer to nothing, so Type spans the row.
  */
 export const ReferenceForType = {
-  // Every khaata type refers to the party it names; loans and set-offs to
-  // the person.
+  // Every khaata type refers to the party it names; person payments, loans
+  // and set-offs to the person.
   ...Object.fromEntries(
     Object.entries(PartyTypeEffects).map(([type, { party, byPerson }]) => [type, byPerson ? "person" : party])
   ),
@@ -724,7 +777,21 @@ export const ReferenceForType = {
   purchase_payment: "purchase_invoice",
   expense: "expense",
   transfer: "transfer_account",
+  // A recovery or repayment is entered against its loan; the person comes
+  // with the loan, chosen when it was given or received (K2).
+  loan_recovered: "loan",
+  loan_repayment: "loan",
 };
+
+/** A loan as the recovery / repayment picker shows it: who, when, how much, what is left. */
+export const formatLoanOption = (loan, own = 0) =>
+  [
+    loan.loan_person?.name || "No person",
+    formatDate(loan.date),
+    formatCurrency(loan.amount),
+    loan.reference,
+    `${formatCurrency(loanLeft(loan, own))} left`,
+  ].filter(Boolean).join(" · ");
 
 /**
  * Who owes whom, keyed "customer:12" / "supplier:7", built from the

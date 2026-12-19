@@ -14,6 +14,11 @@ interface MetricCardProps {
    */
   hint?: string;
   /**
+   * A second, smaller figure under the main one, part of the same money:
+   * "Advances PKR 20,000" on the Payments Received card.
+   */
+  detail?: string;
+  /**
    * True while the figure is still being fetched for the first time. The card
    * shows with the spinner beside its title and reads 0; the real figure
    * rolls up from 0 when it lands.
@@ -55,7 +60,7 @@ interface MetricCardProps {
  * styling, which was the more common of the two.
  */
 export function MetricCard({
-  title, value, hint, loading = false, valueLoading = false, error = false, className,
+  title, value, hint, detail, loading = false, valueLoading = false, error = false, className,
   titleClassName, valueClassName, period, periodOptions, onPeriodChange,
 }: MetricCardProps) {
   const action = period && periodOptions && onPeriodChange ? (
@@ -75,9 +80,10 @@ export function MetricCard({
     >
       {/* tabular-nums keeps every digit the same width, so the figure does
           not shiver sideways as it rolls. */}
-      <div className={cn("text-3xl font-bold tabular-nums", valueClassName)}>
+      <div className={cn("text-[26px] leading-8 font-bold tabular-nums", valueClassName)}>
         {error && !loading && !valueLoading ? "—" : <RollingValue value={value} />}
       </div>
+      {detail && <p className="mt-1 text-sm font-medium tabular-nums text-muted-foreground">{detail}</p>}
       {hint && <p className="mt-1 text-base text-muted-foreground">{hint}</p>}
     </StatCard>
   );

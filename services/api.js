@@ -909,6 +909,12 @@ export const updateSalesInvoiceAndItems = async (
     return false;
   } catch (error) {
     console.log(error);
+    // A refused edit says why - an invoice dated after its payments
+    // (K10), a bad extra charge - before the page's own failure toast.
+    if (error?.response?.status === 400) {
+      const reason = firstFieldError(error, null);
+      if (reason) toast.error(reason);
+    }
     return false;
   }
 };
@@ -1144,6 +1150,12 @@ export const updatePurchaseInvoiceAndItems = async (
     return null;
   } catch (error) {
     console.log(error);
+    // A refused edit says why - an invoice dated after its payments
+    // (K10), a bad extra charge - before the page's own failure toast.
+    if (error?.response?.status === 400) {
+      const reason = firstFieldError(error, null);
+      if (reason) toast.error(reason);
+    }
     return null;
   }
 };
@@ -2946,10 +2958,10 @@ export const getReceivables = async (token) => {
  * balance first and then pending invoices, so "left on it" is what the pool
  * has not reached yet.
  */
-export const getOpeningBalances = async (token, party = "supplier") => {
+export const getOpeningBalances = async (token, side = "payable") => {
   try {
     const res = await apiClient.get(
-      `accounting-kpis/opening-balances/?party=${party}`,
+      `accounting-kpis/opening-balances/?side=${side}`,
       { headers: { Authorization: token } },
     );
     if (res.status === 200) {
@@ -3388,6 +3400,24 @@ export const getBook = async (token, period) => {
 export const getBookSummary = async (token, period) => {
   const data = await getSummary(token, "accounting-kpis/daily-summary/", withPeriod("", period));
   return data ? data.daily_summary : null;
+};
+
+/**
+ * The loans deleting these transactions would take, each with the recoveries
+ * or repayments that go with it: { loans, others }, or null on failure.
+ */
+export const getTransactionsDeletePreview = async (token, ids) => {
+  try {
+    const res = await apiClient.post(
+      "/transactions/delete-preview/",
+      { transaction_ids: ids },
+      { headers: { Authorization: token } },
+    );
+    return res.status === 200 ? res.data : null;
+  } catch (error) {
+    console.log("Error loading the delete preview:", error);
+    return null;
+  }
 };
 
 // ── People (one record per person; customer and supplier are roles) ────────────
