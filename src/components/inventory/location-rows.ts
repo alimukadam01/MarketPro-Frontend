@@ -22,7 +22,14 @@ export const typedQuantity = (count: LocationCount | undefined) => {
     return Number.isNaN(value) ? 0 : value;
 };
 
-// A row is a new count when its figure differs from the one loaded. On the
+// A row is a count when its figure or its date differs from the one loaded:
+// any figure, any date up to today (plans/stock-count-fixes.md 4.3). On the
 // create form every row is new.
 export const isCounted = (row: LocationRow, count: LocationCount | undefined, creating: boolean) =>
-    creating || typedQuantity(count) !== row.quantity;
+    creating || typedQuantity(count) !== row.quantity
+    || (count?.counted_at ?? "") !== (row.counted_at ?? "");
+
+// Dated before the row's last count: the latest count wins, so the server
+// keeps this one in the cost history only and the figure stays as it is.
+export const isOlder = (row: LocationRow, count: LocationCount | undefined) =>
+    !!row.counted_at && !!count?.counted_at && count.counted_at < row.counted_at;

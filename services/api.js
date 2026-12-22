@@ -1251,8 +1251,8 @@ export const getInventoryItemDetail = async (token, businessId, itemId) => {
 
 /**
  * What has already moved this stock and is dated after `date` (YYYY-MM-DD):
- * { date, sold, received, returned, net } or null. A preview for the count
- * date's "carry forward" choice; the save recomputes it.
+ * { date, sold, received, returned, net } or null. A preview of what a
+ * back-dated count takes in; the save recomputes it.
  */
 export const getInventoryMovementsAfter = async (token, businessId, itemId, date) => {
   try {

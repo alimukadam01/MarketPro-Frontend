@@ -1,29 +1,32 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, todayForInput } from "../../../services/utils";
-import { LocationCount, LocationRow, isCounted, rowKey, typedQuantity } from "./location-rows";
+import { LocationCount, LocationRow, isCounted, isOlder, rowKey, typedQuantity } from "./location-rows";
 
 type Props = {
     rows: LocationRow[];
     counts: Record<string, LocationCount>;
     onChange: (key: string, count: LocationCount) => void;
     creating?: boolean;
-    // What the default row will be saved as, when "include movements since"
-    // changes it (update form only).
+    // What the default row will be saved as when a back-dated count takes in
+    // what has moved since its day (update form only).
     defaultSavedAs?: number | null;
 };
 
 /**
  * The locations column of the stock row's form (plans/location-stock.md):
  * one row per location with its quantity and the day it was counted, the
- * default first, and the total under them. On the update form a row's date
- * opens only once its figure changes, and goes back with it.
+ * default first, and the total under them. Any figure and any date up to
+ * today can be saved (plans/stock-count-fixes.md 4.3); a row whose figure
+ * and date are both untouched is not a count.
  */
 const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSavedAs = null }: Props) => {
     const today = todayForInput();
 
     const savedQuantity = (row: LocationRow) => {
         const count = counts[rowKey(row)];
+        // An older count goes into the history only: the figure stays.
+        if (!creating && isCounted(row, count, false) && isOlder(row, count)) return row.quantity;
         if (row.is_default && defaultSavedAs !== null) return defaultSavedAs;
         return typedQuantity(count);
     };
@@ -34,10 +37,11 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
         const count = counts[key];
         const next = { quantity, counted_at: count?.counted_at ?? "" };
         if (!creating) {
-            // A changed figure is a count, dated today unless the user picks
-            // an earlier day; putting the figure back undoes the date.
+            // A new figure is a count, dated today unless the user picks
+            // another day: the date jumps to today while it still shows the
+            // last count's (Q12, 22 Dec).
             const changed = typedQuantity(next) !== row.quantity;
-            next.counted_at = changed ? (count?.counted_at || today) : (row.counted_at ?? "");
+            if (changed && next.counted_at === (row.counted_at ?? "")) next.counted_at = today;
         }
         onChange(key, next);
     };
@@ -71,8 +75,9 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                 const count = counts[key];
                 const counted = isCounted(row, count, creating);
                 const future = counted && (count?.counted_at ?? "") > today;
+                const older = !creating && counted && isOlder(row, count);
                 const negative = typedQuantity(count) < 0;
-                const carried = row.is_default && defaultSavedAs !== null
+                const carried = row.is_default && defaultSavedAs !== null && !older
                     && defaultSavedAs !== typedQuantity(count);
                 const name = row.is_default && row.location !== null ? `${row.name} (default)` : row.name;
                 return (
@@ -84,24 +89,20 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                                 <Input type="number" min={0} aria-label={`Quantity at ${row.name}`}
                                     value={count?.quantity ?? ""}
                                     onChange={(e) => setQuantity(row, e.target.value)} />
-                                {counted ? (
-                                    <Input type="date" max={today} aria-label={`Stock counted at ${row.name}`}
-                                        value={count?.counted_at ?? ""}
-                                        onChange={(e) => onChange(key, { quantity: count?.quantity ?? "", counted_at: e.target.value })} />
-                                ) : (
-                                    <Input type="text" disabled aria-label={`Stock counted at ${row.name}`}
-                                        value={row.counted_at ? formatDate(row.counted_at) : "Not counted yet"}
-                                        className={READ_ONLY} />
-                                )}
+                                <Input type="date" max={today} aria-label={`Stock counted at ${row.name}`}
+                                    value={count?.counted_at ?? ""}
+                                    onChange={(e) => onChange(key, { quantity: count?.quantity ?? "", counted_at: e.target.value })} />
                             </div>
                         </div>
-                        {(future || negative || carried) && (
+                        {(future || negative || older || carried) && (
                             <p className={`text-xs ${future || negative ? "text-red-700" : "text-muted-foreground"}`}>
                                 {negative
                                     ? "A count cannot be less than 0."
                                     : future
                                         ? "A stock count cannot be dated in the future."
-                                        : `Will be saved as ${defaultSavedAs}, with the movements since included.`}
+                                        : older
+                                            ? `Older than the latest count here (${formatDate(row.counted_at)}): saved in the history only.`
+                                            : `Will be saved as ${defaultSavedAs}, with the movements since included.`}
                             </p>
                         )}
                     </div>

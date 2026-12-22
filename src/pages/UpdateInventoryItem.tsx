@@ -24,7 +24,7 @@ import { usePending } from "@/hooks/use-pending";
 import { Spinner } from "@/components/ui/spinner";
 import CostHistory from "@/components/ui/cost-history";
 import LocationCounts from "@/components/inventory/location-counts";
-import { LocationCount, LocationRow, isCounted, rowKey, typedQuantity } from "@/components/inventory/location-rows";
+import { LocationCount, LocationRow, isCounted, isOlder, rowKey, typedQuantity } from "@/components/inventory/location-rows";
 
 const UpdateInventoryItem = () => {
   const { pending, run } = usePending();
@@ -35,14 +35,13 @@ const UpdateInventoryItem = () => {
     const [detailLoading, setDetailLoading] = useState(true);
     const [productName, setProductName] = useState("")
     // One row per location, as loaded, and what the user has typed in each.
-    // A changed figure is a count at that location; only a count may carry a
-    // date (the server enforces the same). On hand and reserved are not
+    // A changed figure or date is a count at that location, never dated in
+    // the future (the server enforces the same). On hand and reserved are not
     // edited here: the server keeps on hand = quantity - reserved
     // (inventory/serializers.py, DERIVED_STOCK_FIELDS).
     const [rows, setRows] = useState<LocationRow[]>([])
     const [counts, setCounts] = useState<Record<string, LocationCount>>({})
     const [movements, setMovements] = useState(null)
-    const [carryForward, setCarryForward] = useState(false)
     const { token, getPermissions } = useAuth()
     // The cost history is accounting data (fix plan 5.4, D3).
     const hasAccounting = !!getPermissions("accounting")?.["view"]
@@ -93,17 +92,16 @@ const UpdateInventoryItem = () => {
     const defaultCount = defaultRow ? counts[rowKey(defaultRow)] : undefined
     const defaultCounted = !!defaultRow && isCounted(defaultRow, defaultCount, false)
     const countDate = defaultCounted ? (defaultCount?.counted_at || today) : ""
-    // Only a count at the default location can take in what has moved since
-    // its day (sales, purchases and returns move stock there).
-    const isBackdated = defaultCounted && countDate < today
-
-    useEffect(() => {
-        if (!defaultCounted) setCarryForward(false)
-    }, [defaultCounted])
+    // Older than the default's last count: kept in the history only.
+    const defaultOlder = defaultCounted && isOlder(defaultRow, defaultCount)
+    // A back-dated count at the default always takes in what has moved since
+    // its day (sales, purchases and returns move stock there): the box that
+    // made it optional is gone (plans/stock-count-fixes.md 4.3).
+    const isBackdated = defaultCounted && !defaultOlder && countDate < today
 
     // What has already moved the default location's stock since the chosen
-    // day, so the user can decide whether to carry it onto the count. A
-    // preview only: the save recomputes it.
+    // day, shown so the user sees what the count takes in. A preview only:
+    // the save recomputes it.
     useEffect(() => {
         if (!isBackdated || !token) {
             setMovements(null)
@@ -128,10 +126,9 @@ const UpdateInventoryItem = () => {
 
     const hasMovements = isBackdated && movements
         && (movements.sold || movements.received || movements.returned || movements.transferred_out)
-    const applyCarry = hasMovements && carryForward
 
     // Mirrors the server: the net is added to the default's typed figure.
-    const defaultSavedAs = applyCarry ? typedQuantity(defaultCount) + movements.net : null
+    const defaultSavedAs = hasMovements ? typedQuantity(defaultCount) + movements.net : null
 
     const transferredText = (units) =>
         units > 0 ? `, ${units} moved to other locations` : units < 0 ? `, ${-units} moved in from other locations` : ""
@@ -171,10 +168,6 @@ const UpdateInventoryItem = () => {
                 counted_at: counts[rowKey(row)]?.counted_at || today,
             }))
         }
-        if (defaultCounted) {
-            ReqData.carry_forward = Boolean(applyCarry)
-        }
-
         try {
             const success = await updateInventoryItem(token, businessId, item_id, ReqData)
 
@@ -268,22 +261,12 @@ const UpdateInventoryItem = () => {
                                 {isBackdated && movements && (
                                     <div className="mb-6 space-y-2 rounded-md border bg-card px-4 py-3">
                                         {hasMovements ? (
-                                            <>
-                                                <p className="text-sm">
-                                                    Recorded at {defaultRow?.location === null ? "this stock" : defaultRow?.name} after {formatDate(countDate)}: {movements.sold} sold, {movements.received} received, {movements.returned} returned{transferredText(movements.transferred_out)}.
-                                                </p>
-                                                <label className="flex cursor-pointer items-start gap-2 text-sm">
-                                                    <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary"
-                                                        checked={carryForward}
-                                                        onChange={(e) => setCarryForward(e.target.checked)} />
-                                                    <span>
-                                                        <span className="font-medium">Include these in the stock</span>
-                                                        <span className="block text-xs text-muted-foreground">
-                                                            Tick if you counted on {formatDate(countDate)} and these happened after your count. Leave unticked if your figure already reflects them.
-                                                        </span>
-                                                    </span>
-                                                </label>
-                                            </>
+                                            <p className="text-sm">
+                                                Recorded at {defaultRow?.location === null ? "this stock" : defaultRow?.name} after {formatDate(countDate)}: {movements.sold} sold, {movements.received} received, {movements.returned} returned{transferredText(movements.transferred_out)}.
+                                                <span className="block text-xs text-muted-foreground">
+                                                    These happened after your count, so they are included in the stock.
+                                                </span>
+                                            </p>
                                         ) : (
                                             <p className="text-sm text-muted-foreground">
                                                 Nothing has moved this stock since {formatDate(countDate)}.
