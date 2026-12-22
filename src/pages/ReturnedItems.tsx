@@ -3,6 +3,7 @@ import { Header } from "@/components/layout/Header";
 import CustomFilter from "@/components/layout/CustomFilter";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import StockDeleteDialog from "@/components/ui/stock-delete-dialog";
 import DataTable from "@/components/ui/data-table";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { PeriodSwitch } from "@/components/ui/period-switch";
@@ -171,40 +172,15 @@ const ReturnedItems = () => {
 
   // could be fired twice.
 
-  const [deleting, setDeleting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const { busy, run } = useBusyAction();
 
-  const handleDeletion = async () => {
-    setDeleting(true);
-    try {
-      if (selectedRows.length <= 0) return;
-
-      let is_deleted = false;
-      try {
-        if (selectedRows.length > 1) {
-          is_deleted = await returnedItemsAPIPackage.bulkDelete(token, selectedRows, "returned_items");
-        } else {
-          console.log("Deleting single invoice with ID:", selectedRows[0]);
-          is_deleted = await returnedItemsAPIPackage.delete(token, selectedRows[0]);
-        }
-
-        if (is_deleted) {
-          toast.success("Returned Items deleted successfully.");
-          setIsDeleted(!isDeleted);
-          setSelectedRows([]);
-        } else {
-          toast.error("Failed to delete returned items.");
-        }
-      } catch (error) {
-        toast.error("Failed to delete returned items.");
-        console.log(error);
-      }
-  
-    } finally {
-      setDeleting(false);
-    }
-  }
+  // Delete opens the stock warning first (plans/stock-count-fixes.md 5.6):
+  // the dialog shows what moves, then deletes.
+  const handleDeletion = () => {
+    if (selectedRows.length > 0) setDeleteOpen(true);
+  };
 
   // Undoes the return (fix plan 6.3): it stops counting, and a return from
   // before the release goes back onto its line. A return with no invoice has
@@ -433,9 +409,9 @@ const ReturnedItems = () => {
                   size="sm"
                   className="flex items-center space-x-2"
                   onClick={handleDeletion}
-                  disabled={deleting || selectedRows.length === 0 || !permissions["delete"]}
+                  disabled={deleteOpen || selectedRows.length === 0 || !permissions["delete"]}
                 >
-                  {deleting ? <Spinner size={16} /> : permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  {permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   <span>Delete</span>
                 </Button>
               </div>
@@ -467,6 +443,16 @@ const ReturnedItems = () => {
             open={filterWindowOpen}
             setOpen={setFilterWindowOpen}
             onActiveChange={setFilterCount}
+          />
+          <StockDeleteDialog
+            kind="returns"
+            ids={selectedRows}
+            open={deleteOpen}
+            setOpen={setDeleteOpen}
+            onDeleted={() => {
+              setIsDeleted(!isDeleted);
+              setSelectedRows([]);
+            }}
           />
         </main>
       </div>

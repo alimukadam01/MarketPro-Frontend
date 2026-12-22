@@ -1431,6 +1431,25 @@ export const returnReturnedItemToInventory = (token, itemId) =>
   returnedItemCall("post", `/returned-items/${itemId}/inventory-return/`, token, null,
     "Failed to restock item.");
 
+// Deleting sales invoices, purchase invoices or returns moves their stock back
+// (plans/stock-count-fixes.md Phase B). The preview gives the warning's
+// figures: { records, items, returns, restocked, taken_out, below_zero:
+// [{ product, takes_out, in_stock }] }. `keepStock` is the "Do not restock" /
+// "Do not take out of stock" box. Each returns { ok, data, error }.
+const STOCK_DELETES = {
+  sales: { path: "/sales-invoices", key: "invoice_ids" },
+  purchases: { path: "/purchase-invoices", key: "invoice_ids" },
+  returns: { path: "/returned-items", key: "returned_item_ids" },
+};
+
+export const getStockDeletePreview = (token, kind, ids) =>
+  returnedItemCall("post", `${STOCK_DELETES[kind].path}/delete-preview/`, token,
+    { [STOCK_DELETES[kind].key]: ids }, "Failed to work out what the delete moves.");
+
+export const deleteWithStock = (token, kind, ids, keepStock) =>
+  returnedItemCall("post", `${STOCK_DELETES[kind].path}/bulk-delete/`, token,
+    { [STOCK_DELETES[kind].key]: ids, keep_stock: keepStock }, "Failed to delete.");
+
 // Stock transfers and location stock (plans/location-stock.md). Each returns
 // { ok, data, error }: when the backend refuses ("Store holds 4, so 5 cannot
 // be moved from it."), that reason is what the user needs to see.

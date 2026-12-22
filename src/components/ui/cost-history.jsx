@@ -107,6 +107,9 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
       return `${formatUnitCost(row.previous_cost)} → ${formatUnitCost(row.unit_cost)}${row.by ? ` · by ${row.by}` : ""}`;
     }
     if (row.type === "opening" && row.unit_cost !== null) return `at ${formatUnitCost(row.unit_cost)}`;
+    if (row.type === "adjustment") {
+      return `${row.unit_cost !== null ? `at ${formatUnitCost(row.unit_cost)}` : "at the average"}${row.by ? ` · by ${row.by}` : ""}`;
+    }
     return "";
   };
 
