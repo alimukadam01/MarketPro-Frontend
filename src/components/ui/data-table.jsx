@@ -101,7 +101,13 @@ const writeRemembered = (key, count) => {
 
 // rowClassName(row), optional: the border for an unselected row that needs
 // attention (e.g. stock to reorder). A selected row keeps the selection border.
-function DataTable({ columns, data, selectedRows = [], onRowClick, colsConfig = null, headerOnly = false, rowsOnly = false, loading = false, skeletonRows = null, rowClassName = null }) {
+//
+// rowActions(row), optional: icon buttons beside each row, outside its card,
+// the way the invoice item lists draw them (RowAction in InvoiceItemsTable).
+// actionCount is how many each row carries, so the header and the skeleton
+// rows leave the same room and the columns line up. Without rowActions the
+// table is drawn exactly as before.
+function DataTable({ columns, data, selectedRows = [], onRowClick, colsConfig = null, headerOnly = false, rowsOnly = false, loading = false, skeletonRows = null, rowClassName = null, rowActions = null, actionCount = 1 }) {
 
   // How many rows to shimmer. Two sources, because they fix different moments:
   // the ref covers REFETCHES on a mounted page - search, filter, delete - where
@@ -133,8 +139,22 @@ function DataTable({ columns, data, selectedRows = [], onRowClick, colsConfig = 
   const gridCols = `grid-cols-${colsConfig ? colsConfig : columns.length}`;
   const visibleColumns = columns.filter((col) => col.key !== 'id');
 
-  const tableHeader = (
-      <div className="bg-card rounded-lg border h-[35px] flex items-center px-4">
+  // With row actions every card shares its line with them: the card takes
+  // what is left (flex-1) and each icon a w-5 slot after a gap-2.
+  const withActions = !!rowActions;
+  const cardWidth = withActions ? "flex-1 min-w-0" : "";
+  const actionSlots = () => Array.from({ length: actionCount }).map((_, index) => (
+    <div key={index} className="w-5 shrink-0" />
+  ));
+  const beside = (key, card, actions) => (withActions ? (
+    <div key={key} className="flex items-center gap-2">
+      {card}
+      {actions}
+    </div>
+  ) : card);
+
+  const headerCard = (
+      <div className={`bg-card rounded-lg border h-[35px] flex items-center px-4 ${cardWidth}`}>
         <div
           className={`grid ${gridCols} gap-4 w-full text-sm font-medium text-muted-foreground`}
         >
@@ -149,6 +169,7 @@ function DataTable({ columns, data, selectedRows = [], onRowClick, colsConfig = 
         </div>
       </div>
   );
+  const tableHeader = beside("header", headerCard, actionSlots());
 
   // The whole row is the placeholder, not a row of chrome with little bars
   // inside it. h-[35px] is the real row height, so nothing shifts when the
@@ -163,21 +184,23 @@ function DataTable({ columns, data, selectedRows = [], onRowClick, colsConfig = 
       // shared delay, not used instead of it: an inline animation-delay
       // overrides the class, so `idx * 220` alone would start row 0 moving
       // immediately and bring back the blip the delay exists to remove.
-      <Skeleton
-        key={`skeleton-${idx}`}
-        className="h-[35px] rounded-lg"
-        style={{ animationDelay: `${SKELETON_ANIMATION_DELAY_MS + idx * 220}ms` }}
-      />
+      beside(`skeleton-${idx}`, (
+        <Skeleton
+          key={`skeleton-${idx}`}
+          className={`h-[35px] rounded-lg ${cardWidth}`}
+          style={{ animationDelay: `${SKELETON_ANIMATION_DELAY_MS + idx * 220}ms` }}
+        />
+      ), actionSlots())
     ))
   );
 
   const tableRows = (
     loading ? skeletonBody :
-    data ? data.map((row, idx) => (
+    data ? data.map((row, idx) => beside(row.id, (
         <div
           key={row.id}
           onClick={() => onRowClick && onRowClick(row.id)}
-          className={`bg-card rounded-lg h-[35px] flex items-center px-4 cursor-pointer transition-colors hover:bg-muted/20 ${
+          className={`bg-card rounded-lg h-[35px] flex items-center px-4 cursor-pointer transition-colors hover:bg-muted/20 ${cardWidth} ${
             selectedRows.includes(row.id)
               ? "border-2 border-[#4285F4]"
               : (rowClassName && rowClassName(row)) || "border border-border"
@@ -194,7 +217,7 @@ function DataTable({ columns, data, selectedRows = [], onRowClick, colsConfig = 
             ))}
           </div>
         </div>
-      )) :
+      ), withActions ? rowActions(row) : null)) :
         <div className="flex items-center gap-2 justify-center flex-1 mt-4">
           <Lock className="w-4 h-4" />
           <p>{ACCESS_DENIED_MESSAGE}</p>

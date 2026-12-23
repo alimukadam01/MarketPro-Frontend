@@ -47,7 +47,19 @@ interface LookupComboboxProps {
    * the sales screens do - but leave it pickable, since the bill is history.
    */
   markOutOfStock?: boolean;
+  /**
+   * Variants on an invoice page, sales or purchase: an item with no stock
+   * row, or one never counted, is greyed and can't be picked. The shop adds
+   * or counts it on request (plans/stock-count-fixes.md 7).
+   */
+  requireCountedStock?: boolean;
 }
+
+/** Why an invoice page can't take an item, as the server says it. */
+const NOT_PICKABLE: Record<string, string> = {
+  none: "not in stock. Ask someone with Inventory access to add it",
+  uncounted: "no count date. Ask someone with Inventory access to count it",
+};
 
 /**
  * A picker for the entry screens - the invoice screens' picker. The whole
@@ -78,6 +90,7 @@ export function LookupCombobox({
   createNoun = "",
   onExtend,
   markOutOfStock = false,
+  requireCountedStock = false,
 }: LookupComboboxProps) {
   const { token } = useAuth();
   const [items, setItems] = useState<LookupItem[]>([]);
@@ -91,7 +104,7 @@ export function LookupCombobox({
     let current = true;
     const fetchItems = async () => {
       try {
-        const found = await workLookup(token, kind, "", markOutOfStock, true);
+        const found = await workLookup(token, kind, "", markOutOfStock, true, requireCountedStock);
         if (current) setItems(found || []);
       } catch (error) {
         console.log(`Error loading ${kind}:`, error);
@@ -101,31 +114,36 @@ export function LookupCombobox({
     };
     fetchItems();
     return () => { current = false; };
-  }, [token, kind, markOutOfStock]);
+  }, [token, kind, markOutOfStock, requireCountedStock]);
 
   // One object per option for the life of the picker. Base UI resets the
   // input to the picked item's label whenever the picked value changes
   // identity, so a rebuilt option would put the full name back mid-edit.
   const optionCache = useRef(new Map<string, ComboboxOption>());
-  const optionFor = (id: string, label: string, keywords: string[] = []) => {
+  const optionFor = (id: string, label: string, keywords: string[] = [], disabled = false) => {
     const cacheKey = `${id}|${label}`;
     let option = optionCache.current.get(cacheKey);
     if (!option) {
-      option = { value: id, label, keywords };
+      option = { value: id, label, keywords, disabled };
       optionCache.current.set(cacheKey, option);
     }
     return option;
   };
 
   const options: ComboboxOption[] = useMemo(() => {
-    const list = items.map((item) => optionFor(
-      String(item.id),
-      item.in_stock === false ? `${item.label} - out of stock` : item.label,
-      // A SKU or a product code, and a variant's bare names, so a search
-      // finds what the label does not spell out.
-      [...((item.keywords as string[] | undefined) ?? []), item.name, item.product_name]
-        .filter(Boolean).map(String),
-    ));
+    const list = items.map((item) => {
+      const blocked = NOT_PICKABLE[String(item.stock_row ?? "")];
+      return optionFor(
+        String(item.id),
+        blocked ? `${item.label} - ${blocked}`
+          : item.in_stock === false ? `${item.label} - out of stock` : item.label,
+        // A SKU or a product code, and a variant's bare names, so a search
+        // finds what the label does not spell out.
+        [...((item.keywords as string[] | undefined) ?? []), item.name, item.product_name]
+          .filter(Boolean).map(String),
+        !!blocked,
+      );
+    });
     const key = value === null || value === undefined ? "" : String(value);
     if (key && selectedLabel && !list.some((option) => option.value === key)) {
       list.unshift(optionFor(key, selectedLabel));

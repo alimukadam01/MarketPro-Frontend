@@ -3,6 +3,7 @@ import { Header } from "@/components/layout/Header";
 import CustomFilter from "@/components/layout/CustomFilter";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import StockDeleteDialog from "@/components/ui/stock-delete-dialog";
 import DataTable from "@/components/ui/data-table";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { PeriodSwitch } from "@/components/ui/period-switch";
@@ -21,8 +22,6 @@ import { useAuth } from "../../services/AuthProvider"
 import {
   getSalesInvoiceList,
   getSalesSummary,
-  bulkDeleteSalesInvoice,
-  deleteSalesInvoice,
 } from "../../services/api";
 import {
   Download,
@@ -38,7 +37,6 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import WalkInCustomer from "@/components/ui/walk-in-customer";
 import { useInvoiceActions } from "@/hooks/use-invoice-actions";
-import { Spinner } from "@/components/ui/spinner";
 import { SearchField } from "@/components/ui/search-field";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
 import { useListPeriod, useOnChange } from "@/hooks/use-period";
@@ -197,37 +195,12 @@ const Sales = () => {
 
   // could be fired twice.
 
-  const [deleting, setDeleting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const handleDeletion = async () => {
-    setDeleting(true);
-    try {
-      if (selectedRows.length <= 0) return;
-
-      let is_deleted = false;
-      try {
-        if (selectedRows.length > 1) {
-          is_deleted = await bulkDeleteSalesInvoice(token, selectedRows);
-        } else {
-          console.log("Deleting single invoice with ID:", selectedRows[0]);
-          is_deleted = await deleteSalesInvoice(token, selectedRows[0]);
-        }
-
-        if (is_deleted) {
-          toast.success("Sales invoices deleted successfully.");
-          setIsDeleted(!isDeleted);
-          setSelectedRows([]);
-        } else {
-          toast.error("Failed to delete sales invoices.");
-        }
-      } catch (error) {
-        toast.error("Failed to delete sales invoices.");
-        console.error(error);
-      }
-  
-    } finally {
-      setDeleting(false);
-    }
+  // Delete opens the stock warning first (plans/stock-count-fixes.md 5.6):
+  // the dialog shows what moves, then deletes.
+  const handleDeletion = () => {
+    if (selectedRows.length > 0) setDeleteOpen(true);
   };
 
   const handleUpdateClick = () => {
@@ -485,9 +458,9 @@ const Sales = () => {
                   size="sm"
                   className="flex items-center space-x-2"
                   onClick={handleDeletion}
-                  disabled={deleting || selectedRows.length === 0 || !permissions["delete"]}
+                  disabled={deleteOpen || selectedRows.length === 0 || !permissions["delete"]}
                 >
-                  {deleting ? <Spinner size={16} /> : permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  {permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   <span>Delete</span>
                 </Button>
               </div>
@@ -523,6 +496,16 @@ const Sales = () => {
             open={filterWindowOpen}
             setOpen={setFilterWindowOpen}
             onActiveChange={setFilterCount}
+          />
+          <StockDeleteDialog
+            kind="sales"
+            ids={selectedRows}
+            open={deleteOpen}
+            setOpen={setDeleteOpen}
+            onDeleted={() => {
+              setIsDeleted(!isDeleted);
+              setSelectedRows([]);
+            }}
           />
         </main>
       </div>

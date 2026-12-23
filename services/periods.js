@@ -1,3 +1,5 @@
+import { todayForInput } from "./utils";
+
 /**
  * Period switches: the options, how a period travels to the API, and the line
  * under a figure that names it.
@@ -113,13 +115,11 @@ export const periodHint = (period, filtered = false) => {
 export const customRangeLabel = (period) =>
   period?.from && period?.to ? `${short(period.from)} – ${short(period.to)}` : "Custom";
 
-/** Today and the 1st of this month, as YYYY-MM-DD, for a fresh custom range. */
+/** Today and the 1st of this month, as YYYY-MM-DD in Karachi time, for a
+ *  fresh custom range (plans/stock-count-fixes.md 6.1). */
 export const defaultCustomRange = () => {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const first = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
-  return { key: "custom", from: first, to: today };
+  const today = todayForInput();
+  return { key: "custom", from: `${today.slice(0, 8)}01`, to: today };
 };
 
 /**

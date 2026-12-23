@@ -557,6 +557,8 @@ export const CostEntryTypeMap = {
   sale: { label: "Sold", color: "bg-orange-100 text-orange-700" },
   count: { label: "Stock count", color: "bg-purple-100 text-purple-700" },
   edit: { label: "Cost edited", color: "bg-yellow-100 text-yellow-800" },
+  // A deleted invoice or return whose stock was left as it was.
+  adjustment: { label: "Stock adjusted", color: "bg-red-100 text-red-700" },
 };
 
 export const formatAccountOption = (account) => {
