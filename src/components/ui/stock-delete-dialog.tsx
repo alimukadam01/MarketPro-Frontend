@@ -55,9 +55,11 @@ const TEXT: Record<Kind, {
 /**
  * Deleting sales invoices, purchase invoices or returns moves their stock
  * back (plans/stock-count-fixes.md Phase B). The dialog shows what the
- * server will do, from its preview. No item may go below 0: when one would,
- * the dialog lists it and Delete stays off until the box is ticked, which
- * leaves stock as it is and records a stock adjustment instead.
+ * server will do, from its preview. No item goes below 0, and no delete is
+ * refused for it (owner, 23 Dec 2026): an item without enough in stock is
+ * taken out down to 0 and the rest is recorded as a stock adjustment; the
+ * dialog lists those items first. The box leaves all stock as it is and
+ * records a stock adjustment instead.
  */
 export default function StockDeleteDialog({
   kind,
@@ -153,21 +155,23 @@ export default function StockDeleteDialog({
                 {preview.taken_out > 0 && `${preview.taken_out} taken out`}.
               </p>
             )}
-            {belowZero.length > 0 && (
-              <div className="rounded-md border border-red-200 bg-red-50 p-3">
-                <p className="mb-2 font-medium text-red-700">Not enough in stock to take out:</p>
+            {belowZero.length > 0 && !keep && (
+              <div className="rounded-md border border-amber-200 bg-amber-50 p-3">
+                <p className="mb-2 font-medium text-amber-800">Not enough in stock to take out:</p>
                 <ul className="max-h-40 space-y-1 overflow-y-auto">
                   {belowZero.map((row) => (
                     <li key={row.product_id} className="flex justify-between gap-4">
                       <span>{row.product}</span>
                       <span className="tabular-nums text-muted-foreground">
-                        takes out {row.takes_out}, in stock {row.in_stock}
+                        in stock {row.in_stock} · takes out {row.taken_out}
+                        {row.in_stock > 0 ? " (to 0)" : ""} · {row.left} not taken out
                       </span>
                     </li>
                   ))}
                 </ul>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Delete or cancel the sales first, or tick the box below.
+                  These are taken out down to 0, never below. What is not taken out is recorded as a
+                  stock adjustment in each item's history.
                 </p>
               </div>
             )}
@@ -188,7 +192,7 @@ export default function StockDeleteDialog({
           </Button>
           <Button
             variant="destructive"
-            disabled={!preview || deleting || (belowZero.length > 0 && !keep)}
+            disabled={!preview || deleting}
             onClick={onDelete}
           >
             {deleting ? <Spinner size={16} /> : null}

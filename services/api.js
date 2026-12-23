@@ -1434,7 +1434,9 @@ export const returnReturnedItemToInventory = (token, itemId) =>
 // Deleting sales invoices, purchase invoices or returns moves their stock back
 // (plans/stock-count-fixes.md Phase B). The preview gives the warning's
 // figures: { records, items, returns, restocked, taken_out, below_zero:
-// [{ product, takes_out, in_stock }] }. `keepStock` is the "Do not restock" /
+// [{ product, takes_out, in_stock, taken_out, left }] }: items without
+// enough in stock, taken out down to 0 with `left` recorded as a stock
+// adjustment (no delete is refused). `keepStock` is the "Do not restock" /
 // "Do not take out of stock" box. Each returns { ok, data, error }.
 const STOCK_DELETES = {
   sales: { path: "/sales-invoices", key: "invoice_ids" },

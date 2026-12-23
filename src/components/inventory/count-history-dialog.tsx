@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import DataTable from "@/components/ui/data-table";
+import { RowAction } from "@/components/invoice/InvoiceItemsTable";
 import { useAuth } from "../../../services/AuthProvider";
 import { deleteInventoryCount, getCountDeletePreview, getInventoryCounts } from "../../../services/api";
 import { formatDate } from "../../../services/utils";
@@ -19,8 +20,8 @@ import { LocationRow } from "./location-rows";
 
 // Kept in step with the safelist entry in tailwind.config.ts: DataTable
 // builds the grid class from this. S.no, Counted at, Counted, Saved by,
-// Saved on, delete.
-const COLS_CONFIG = "[48px_150px_80px_minmax(0,1fr)_96px_40px]";
+// Saved on. The delete icon sits outside the row (rowActions).
+const COLS_CONFIG = "[48px_150px_80px_minmax(0,1fr)_96px]";
 
 type Count = {
     id: number;
@@ -150,14 +151,16 @@ export default function CountHistoryDialog({
         }
     };
 
+    // Outside the row, as on the invoice item lists.
     const trash = (count: Count) => (
-        <Button type="button" variant="ghost" size="icon" className="h-7 w-7"
+        <RowAction
+            label={canDelete
+                ? `Delete the count of ${count.counted} on ${formatDate(count.counted_at)}`
+                : "Needs Inventory edit permission"}
             disabled={!canDelete}
-            title={canDelete ? "Delete this count" : "Needs Inventory edit permission"}
-            aria-label={`Delete the count of ${count.counted} on ${formatDate(count.counted_at)}`}
-            onClick={(event) => { event.stopPropagation(); setTarget(count); }}>
-            {canDelete ? <Trash2 className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-        </Button>
+            onClick={() => setTarget(count)}>
+            {canDelete ? <Trash2 className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
+        </RowAction>
     );
 
     const columns = [
@@ -169,7 +172,6 @@ export default function CountHistoryDialog({
         { key: "counted", label: "Counted" },
         { key: "by", label: "Saved by", render: (value) => value || "-" },
         { key: "saved_on", label: "Saved on", render: (value) => (value ? formatDate(value) : "-") },
-        { key: "delete", label: "", render: (_, count) => trash(count) },
     ];
 
     // What the delete does, in the words of plans/stock-count-fixes.md 6.4.
@@ -220,13 +222,12 @@ export default function CountHistoryDialog({
                     ) : (
                         <div className="max-h-[60vh] overflow-y-auto pr-1 thin-scrollbar">
                             <DataTable columns={columns} data={counts} colsConfig={COLS_CONFIG}
+                                rowActions={trash}
                                 loading={loading && counts.length === 0} skeletonRows={3} />
                         </div>
                     )}
 
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setOpen(false)}>Close</Button>
-                    </DialogFooter>
+                    {/* No Close button: the dialog's own x closes it (owner, 23 Dec 2026). */}
                 </DialogContent>
             </Dialog>
 

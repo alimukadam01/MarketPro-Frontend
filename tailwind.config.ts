@@ -36,9 +36,9 @@ export default {
 	// step with COLS_CONFIG in src/components/ui/cost-history.jsx.
 	"grid-cols-[48px_120px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]",
 	// Stock counts dialog (Update Inventory Item): S.no, Counted at, Counted,
-	// Saved by, Saved on, delete. Kept in step with COLS_CONFIG in
-	// src/components/inventory/count-history-dialog.tsx.
-	"grid-cols-[48px_150px_80px_minmax(0,1fr)_96px_40px]",
+	// Saved by, Saved on (the delete icon sits outside the row). Kept in step
+	// with COLS_CONFIG in src/components/inventory/count-history-dialog.tsx.
+	"grid-cols-[48px_150px_80px_minmax(0,1fr)_96px]",
 	"grid-cols-[48px_1fr_1fr_1fr_1fr_512px]",
     "border-2",
     "border-2",

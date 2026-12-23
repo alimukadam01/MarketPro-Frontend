@@ -14,7 +14,7 @@ type Props = {
     // what has moved since its day (update form only).
     defaultSavedAs?: number | null;
     // Opens the row's count history (update form only,
-    // plans/stock-count-fixes.md 6.4): a small button left of the date.
+    // plans/stock-count-fixes.md 6.4): a small button right of the date.
     onHistory?: (row: LocationRow) => void;
 };
 
@@ -95,6 +95,10 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                                     value={count?.quantity ?? ""}
                                     onChange={(e) => setQuantity(row, e.target.value)} />
                                 <div className="flex min-w-0 gap-1">
+                                    <Input type="date" max={today} aria-label={`Stock counted at ${row.name}`}
+                                        className="min-w-0"
+                                        value={count?.counted_at ?? ""}
+                                        onChange={(e) => onChange(key, { quantity: count?.quantity ?? "", counted_at: e.target.value })} />
                                     {onHistory && (
                                         <Button type="button" variant="outline" size="icon" className="shrink-0"
                                             title={`Counts at ${row.name}`} aria-label={`Counts at ${row.name}`}
@@ -102,10 +106,6 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                                             <History className="h-4 w-4" />
                                         </Button>
                                     )}
-                                    <Input type="date" max={today} aria-label={`Stock counted at ${row.name}`}
-                                        className="min-w-0"
-                                        value={count?.counted_at ?? ""}
-                                        onChange={(e) => onChange(key, { quantity: count?.quantity ?? "", counted_at: e.target.value })} />
                                 </div>
                             </div>
                         </div>

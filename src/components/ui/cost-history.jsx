@@ -43,8 +43,17 @@ const COLS_CONFIG = "[48px_120px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]
  * So the title and headings share a 74px box (title at its top, headings at
  * its bottom) and the rows start 6px below it. Move these if the form's
  * heading, label or spacing changes.
+ *
+ * `headerRight` (Update Inventory Item): a field drawn at the right end of
+ * the title, the History cutover date (owner, 23 Dec 2026). It takes the
+ * place of the "History shown from" note, since the field shows the date.
+ * Keep it at most 32px tall (h-8) so the title and headings still fit the
+ * 74px box.
+ *
+ * Shown to the user as "Stock history" (renamed from "Cost history", owner,
+ * 23 Dec 2026); the code keeps the old name.
  */
-const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = true, fill = false }) => {
+const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = true, fill = false, headerRight = null }) => {
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [count, setCount] = useState(0);
@@ -146,9 +155,11 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
 
   const title = (
     <h2 className={`flex items-center gap-3 text-lg font-semibold ${fill ? "" : "mb-6"}`}>
-      Cost history
+      Stock history
       {loading && !firstLoad && <Spinner size={18} label="Loading" color="hsl(var(--spinner))" />}
-      {cutover && <span className="ml-auto text-xs font-normal text-muted-foreground">{shownFrom}</span>}
+      {headerRight ? (
+        <span className="ml-auto flex items-center gap-2 text-sm font-normal">{headerRight}</span>
+      ) : cutover && <span className="ml-auto text-xs font-normal text-muted-foreground">{shownFrom}</span>}
     </h2>
   );
 

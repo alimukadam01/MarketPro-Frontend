@@ -283,7 +283,7 @@ const UpdateInventoryItem = () => {
                                 </div>
 
                                 <p className="-mt-4 mb-6 text-xs text-muted-foreground">
-                                    Avg. cost is the average of the purchases. Changing it is recorded as "Cost edited" in the cost history, and later purchases average in from it.
+                                    Avg. cost is the average of the purchases. Changing it is recorded as "Cost edited" in the stock history, and later purchases average in from it.
                                 </p>
 
                                 <LocationCounts
@@ -311,16 +311,6 @@ const UpdateInventoryItem = () => {
                                     </div>
                                 )}
 
-                                <div className="mb-6 grid grid-cols-2 gap-6">
-                                    <div className="space-y-1">
-                                        <Label htmlFor="history_cutover_date">History cutover date</Label>
-                                        <Input id="history_cutover_date" type="date" max={today} {...register("history_cutover_date")} />
-                                    </div>
-                                    <p className="self-end pb-2 text-xs text-muted-foreground">
-                                        The cost history starts from this day. Leave it empty to show all history. It does not change the stock.
-                                    </p>
-                                </div>
-
                                 <div className="mb-1 flex min-h-[8rem] flex-1 flex-col space-y-1">
                                     <Label htmlFor="notes">Notes</Label>
                                     <Textarea id="notes" {...register("notes")} placeholder="Add notes here."
@@ -337,7 +327,21 @@ const UpdateInventoryItem = () => {
                         {hasAccounting && item_id && (
                             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                                 <CostHistory token={token} businessId={businessId} itemId={item_id}
-                                    refreshKey={costRefresh} fill />
+                                    refreshKey={costRefresh} fill
+                                    headerRight={(
+                                        // Outside the <form> element but still the form's field:
+                                        // react-hook-form reads it through register, and Update
+                                        // saves it with the rest (owner, 23 Dec 2026).
+                                        <>
+                                            <Label htmlFor="history_cutover_date" className="text-muted-foreground">
+                                                History cutover date
+                                            </Label>
+                                            <Input id="history_cutover_date" type="date" max={today}
+                                                className="h-8 w-40"
+                                                title="The stock history starts from this day. Leave it empty to show all history. It does not change the stock."
+                                                {...register("history_cutover_date")} />
+                                        </>
+                                    )} />
                             </div>
                         )}
 

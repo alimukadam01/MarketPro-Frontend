@@ -566,7 +566,7 @@ const CreateInventoryItem = () => {
                                         <Input id="history_cutover_date" type="date" max={todayForInput()} {...register("history_cutover_date")} />
                                     </div>
                                     <p className="self-end pb-2 text-xs text-muted-foreground">
-                                        The cost history starts from this day. Leave it empty to show all history. It does not change the stock.
+                                        The stock history starts from this day. Leave it empty to show all history. It does not change the stock.
                                     </p>
                                 </div>
 
