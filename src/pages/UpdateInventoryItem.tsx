@@ -10,6 +10,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import {
     formatDate,
+    nullIfBlank,
     todayForInput
 } from "../../services/utils"
 import { useAuth } from "../../services/AuthProvider"
@@ -24,6 +25,7 @@ import { usePending } from "@/hooks/use-pending";
 import { Spinner } from "@/components/ui/spinner";
 import CostHistory from "@/components/ui/cost-history";
 import LocationCounts from "@/components/inventory/location-counts";
+import CountHistoryDialog from "@/components/inventory/count-history-dialog";
 import { LocationCount, LocationRow, isCounted, isOlder, rowKey, typedQuantity } from "@/components/inventory/location-rows";
 
 const UpdateInventoryItem = () => {
@@ -42,6 +44,11 @@ const UpdateInventoryItem = () => {
     const [rows, setRows] = useState<LocationRow[]>([])
     const [counts, setCounts] = useState<Record<string, LocationCount>>({})
     const [movements, setMovements] = useState(null)
+    // The row whose count history is open (plans/stock-count-fixes.md 6.4),
+    // and a key that reloads the cost history after a count is deleted.
+    const [historyRow, setHistoryRow] = useState<LocationRow | null>(null)
+    const [historyOpen, setHistoryOpen] = useState(false)
+    const [costRefresh, setCostRefresh] = useState(0)
     const { token, getPermissions } = useAuth()
     // The cost history is accounting data (fix plan 5.4, D3).
     const hasAccounting = !!getPermissions("accounting")?.["view"]
@@ -63,12 +70,25 @@ const UpdateInventoryItem = () => {
             unit_cost: 0.0,
             unit_price: 0.0,
             reorder_level: 0,
+            history_cutover_date: "",
         },
     })
 
     const populateFields = (data) => {
         const product = data.product
         setProductName(`${product.base.name} (${product.name})`)
+        applyLocations(data)
+        reset({
+            track_code: data.track_code || "",
+            notes: data.notes || "",
+            unit_cost: data.unit_cost || 0.0,
+            unit_price: data.unit_price || 0.0,
+            reorder_level: data.reorder_level || 0,
+            history_cutover_date: data.history_cutover_date || "",
+        })
+    }
+
+    const applyLocations = (data) => {
         // Without a default location the stock can't be kept by location:
         // one row holds the total, saved as the form always did.
         const loaded: LocationRow[] = (data.locations || []).some((row) => row.is_default)
@@ -78,13 +98,23 @@ const UpdateInventoryItem = () => {
         setRows(loaded)
         setCounts(Object.fromEntries(loaded.map((row) => [
             rowKey(row), { quantity: String(row.quantity), counted_at: row.counted_at ?? "" }])))
-        reset({
-            track_code: data.track_code || "",
-            notes: data.notes || "",
-            unit_cost: data.unit_cost || 0.0,
-            unit_price: data.unit_price || 0.0,
-            reorder_level: data.reorder_level || 0,
-        })
+    }
+
+    // A deleted count moves the figures and dates: reload the locations and
+    // the cost history, keeping what is typed in the other fields.
+    const onCountDeleted = async () => {
+        setCostRefresh((key) => key + 1)
+        try {
+            const inventoryItem = await getInventoryItemDetail(token, businessId, item_id)
+            if (inventoryItem) {
+                applyLocations(inventoryItem)
+            } else {
+                toast.error("Failed to fetch inventory item")
+            }
+        } catch (error) {
+            console.log(error)
+            toast.error("Failed to fetch inventory item")
+        }
     }
 
     const today = todayForInput()
@@ -147,12 +177,17 @@ const UpdateInventoryItem = () => {
                 return
             }
         }
+        if ((data.history_cutover_date || "") > today) {
+            toast.error("The history cutover date cannot be in the future.")
+            return
+        }
 
         const ReqData: Record<string, unknown> = {
             unit_cost: parseFloat(data.unit_cost),
             unit_price: parseFloat(data.unit_price),
             reorder_level: parseInt(data.reorder_level),
-            notes: data.notes
+            notes: data.notes,
+            history_cutover_date: nullIfBlank(data.history_cutover_date),
         }
 
         // Only the rows that changed travel, each with its count date.
@@ -256,6 +291,7 @@ const UpdateInventoryItem = () => {
                                     counts={counts}
                                     onChange={(key, count) => setCounts((prev) => ({ ...prev, [key]: count }))}
                                     defaultSavedAs={defaultSavedAs}
+                                    onHistory={(row) => { setHistoryRow(row); setHistoryOpen(true) }}
                                 />
 
                                 {isBackdated && movements && (
@@ -275,6 +311,16 @@ const UpdateInventoryItem = () => {
                                     </div>
                                 )}
 
+                                <div className="mb-6 grid grid-cols-2 gap-6">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="history_cutover_date">History cutover date</Label>
+                                        <Input id="history_cutover_date" type="date" max={today} {...register("history_cutover_date")} />
+                                    </div>
+                                    <p className="self-end pb-2 text-xs text-muted-foreground">
+                                        The cost history starts from this day. Leave it empty to show all history. It does not change the stock.
+                                    </p>
+                                </div>
+
                                 <div className="mb-1 flex min-h-[8rem] flex-1 flex-col space-y-1">
                                     <Label htmlFor="notes">Notes</Label>
                                     <Textarea id="notes" {...register("notes")} placeholder="Add notes here."
@@ -290,9 +336,20 @@ const UpdateInventoryItem = () => {
                         {/* The empty right half holds the cost history (fix plan 5.4). */}
                         {hasAccounting && item_id && (
                             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                                <CostHistory token={token} businessId={businessId} itemId={item_id} fill />
+                                <CostHistory token={token} businessId={businessId} itemId={item_id}
+                                    refreshKey={costRefresh} fill />
                             </div>
                         )}
+
+                        <CountHistoryDialog
+                            open={historyOpen}
+                            setOpen={setHistoryOpen}
+                            businessId={businessId}
+                            itemId={item_id}
+                            productName={productName}
+                            row={historyRow}
+                            onDeleted={onCountDeleted}
+                        />
                     </div>
                 </main>
             </div>

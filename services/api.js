@@ -1474,6 +1474,32 @@ export const getLocationDeletePreview = (token, id) =>
   returnedItemCall("get", `/locations/${id}/delete-preview/`, token, null,
     "Failed to fetch what the location holds.");
 
+// Count history of a stock row (plans/stock-count-fixes.md 6.4). Each returns
+// { ok, data, error }; a refused delete ("Store holds 1, so ...") is the error.
+
+/**
+ * The counts at one location, newest first: { results: [{ id, counted_at,
+ * time, counted, by, saved_on, is_latest }] }. No location: the default's.
+ */
+export const getInventoryCounts = (token, businessId, itemId, locationId = null) =>
+  returnedItemCall("get",
+    `/inventory/${businessId}/items/${itemId}/counts/${locationId ? `?location=${locationId}` : ""}`,
+    token, null, "Failed to fetch the stock counts.");
+
+/**
+ * What deleting one count does, nothing changed: { is_latest, location,
+ * stock_before, stock_after, sales_lines, purchase_lines, counted_at,
+ * counted, held_from }.
+ */
+export const getCountDeletePreview = (token, businessId, itemId, entryId) =>
+  returnedItemCall("post", `/inventory/${businessId}/items/${itemId}/counts/${entryId}/delete-preview/`,
+    token, null, "Failed to work out what the delete changes.");
+
+/** Needs Inventory edit permission. */
+export const deleteInventoryCount = (token, businessId, itemId, entryId) =>
+  returnedItemCall("delete", `/inventory/${businessId}/items/${itemId}/counts/${entryId}/`,
+    token, null, "Failed to delete the count.");
+
 /** When the location holds stock, `confirmName` must be its name (as when deleting a person). */
 export const deleteLocation = (token, id, confirmName = null) =>
   returnedItemCall("delete", `/locations/${id}/`, token, confirmName ? { confirm_name: confirmName } : null,

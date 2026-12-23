@@ -24,7 +24,7 @@ import {
   priorityOf,
 } from "@/components/backlog/meta";
 import { clearSkipped } from "@/components/backlog/useEntryFlow";
-import { getImageUrl, listCountLabel } from "../../services/utils";
+import { formatDate, getImageUrl, listCountLabel } from "../../services/utils";
 import {
   backlogEntriesAPIPackage,
   getBacklogMetrics,
@@ -257,7 +257,7 @@ const Backlog = () => {
 
   const business = metrics?.business;
   const doneHint = business
-    ? `Last 3 weeks · ${business.average_per_day} a day on average${business.projected_finish ? ` · done by ${new Date(business.projected_finish).toLocaleDateString("en-GB")}` : ""}`
+    ? `Last 3 weeks · ${business.average_per_day} a day on average${business.projected_finish ? ` · done by ${formatDate(business.projected_finish)}` : ""}`
     : undefined;
 
   const cards = [

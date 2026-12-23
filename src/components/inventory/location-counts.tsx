@@ -1,3 +1,5 @@
+import { History } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatDate, todayForInput } from "../../../services/utils";
@@ -11,6 +13,9 @@ type Props = {
     // What the default row will be saved as when a back-dated count takes in
     // what has moved since its day (update form only).
     defaultSavedAs?: number | null;
+    // Opens the row's count history (update form only,
+    // plans/stock-count-fixes.md 6.4): a small button left of the date.
+    onHistory?: (row: LocationRow) => void;
 };
 
 /**
@@ -20,7 +25,7 @@ type Props = {
  * today can be saved (plans/stock-count-fixes.md 4.3); a row whose figure
  * and date are both untouched is not a count.
  */
-const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSavedAs = null }: Props) => {
+const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSavedAs = null, onHistory }: Props) => {
     const today = todayForInput();
 
     const savedQuantity = (row: LocationRow) => {
@@ -89,9 +94,19 @@ const LocationCounts = ({ rows, counts, onChange, creating = false, defaultSaved
                                 <Input type="number" min={0} aria-label={`Quantity at ${row.name}`}
                                     value={count?.quantity ?? ""}
                                     onChange={(e) => setQuantity(row, e.target.value)} />
-                                <Input type="date" max={today} aria-label={`Stock counted at ${row.name}`}
-                                    value={count?.counted_at ?? ""}
-                                    onChange={(e) => onChange(key, { quantity: count?.quantity ?? "", counted_at: e.target.value })} />
+                                <div className="flex min-w-0 gap-1">
+                                    {onHistory && (
+                                        <Button type="button" variant="outline" size="icon" className="shrink-0"
+                                            title={`Counts at ${row.name}`} aria-label={`Counts at ${row.name}`}
+                                            onClick={() => onHistory(row)}>
+                                            <History className="h-4 w-4" />
+                                        </Button>
+                                    )}
+                                    <Input type="date" max={today} aria-label={`Stock counted at ${row.name}`}
+                                        className="min-w-0"
+                                        value={count?.counted_at ?? ""}
+                                        onChange={(e) => onChange(key, { quantity: count?.quantity ?? "", counted_at: e.target.value })} />
+                                </div>
                             </div>
                         </div>
                         {(future || negative || older || carried) && (

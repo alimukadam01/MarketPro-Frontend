@@ -11,8 +11,9 @@ const PAGE = 50;
 
 // Kept in step with the safelist entry in tailwind.config.ts: DataTable
 // builds the grid class from this, so a value missing there loses its grid.
-// S.no, Date, What, Detail, Qty, In stock, Avg. cost.
-const COLS_CONFIG = "[48px_88px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]";
+// S.no, Date, What, Detail, Qty, In stock, Avg. cost. The date's 120px fits
+// "18/12/2026 11:00", the time a row shows when it shares its day.
+const COLS_CONFIG = "[48px_120px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]";
 
 /*
  * A stock row's cost history, newest first (fix plan 5.4). Every row is an
@@ -27,6 +28,10 @@ const COLS_CONFIG = "[48px_88px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]"
  *
  * Accounting data: the parent shows this only with accounting access, and the
  * server answers 403 without it. `refreshKey` reloads it after a save.
+ *
+ * Times (plans/stock-count-fixes.md 6.3): rows on the same day are ordered by
+ * time, so those rows show it. With a History cutover date (6.5) the server
+ * leaves out what came before it, and the panel says where it starts.
  *
  * `fill` (Update Inventory Item): the panel takes the height it is given -
  * the form's, down to the bottom of its button - with the column headings
@@ -43,6 +48,7 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [count, setCount] = useState(0);
+  const [cutover, setCutover] = useState(null);
   const [loading, setLoading] = useState(false);
   // True until the first page lands, so the table shows its skeleton rather
   // than the empty message.
@@ -56,6 +62,7 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
       if (data) {
         setRows((prev) => (offset ? [...prev, ...data.results] : data.results));
         setCount(data.count);
+        setCutover(data.cutover || null);
       } else {
         toast.error("Failed to fetch the cost history.");
       }
@@ -119,9 +126,17 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
     return row.quantity > 0 ? `+${row.quantity}` : `${row.quantity}`;
   };
 
+  // Days that more than one loaded row falls on: those rows show their time.
+  const dayCounts = rows.reduce((days, row) => ({ ...days, [row.date]: (days[row.date] || 0) + 1 }), {});
+  const when = (row) => (
+    dayCounts[row.date] > 1 && row.time ? (
+      <span>{formatDate(row.date)} <span className="text-muted-foreground">{row.time}</span></span>
+    ) : formatDate(row.date)
+  );
+
   const columns = [
     { key: "id", label: "ID" },
-    { key: "date", label: "Date", render: (value) => formatDate(value) },
+    { key: "date", label: "Date", render: (_, row) => when(row) },
     { key: "type", label: "What", render: (_, row) => what(row) },
     { key: "detail", label: "Detail", render: (_, row) => <span className="text-muted-foreground">{detail(row)}</span> },
     { key: "quantity", label: "Qty", render: (_, row) => quantity(row) },
@@ -133,8 +148,11 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
     <h2 className={`flex items-center gap-3 text-lg font-semibold ${fill ? "" : "mb-6"}`}>
       Cost history
       {loading && !firstLoad && <Spinner size={18} label="Loading" color="hsl(var(--spinner))" />}
+      {cutover && <span className="ml-auto text-xs font-normal text-muted-foreground">{shownFrom}</span>}
     </h2>
   );
+
+  const shownFrom = cutover && `History shown from ${formatDate(cutover)}`;
 
   const showMore = rows.length < count && (
     <div className="flex justify-center">
@@ -176,6 +194,7 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
   return (
     <div>
       {showTitle && title}
+      {!showTitle && cutover && <p className="mb-2 text-xs text-muted-foreground">{shownFrom}</p>}
 
       {rows.length === 0 && !loading && !firstLoad ? (
         <div className="bg-card rounded-lg border px-4 py-6 text-sm text-muted-foreground">

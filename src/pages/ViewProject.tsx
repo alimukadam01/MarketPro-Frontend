@@ -16,6 +16,7 @@ import {
   SalesInvoiceStatusMap,
   PurchaseInvoiceStatusMap,
   formatCustomerLabel,
+  formatDate,
 } from "../../services/utils";
 import {
     createCompleteProject,
@@ -372,7 +373,7 @@ const ViewProject = () => {
                                             <div className="flex justify-between">
                                                 <div className="font-medium">{task.name}</div>
                                                 <div className="text-muted-foreground text-sm">
-                                                    {new Date(task.start).toLocaleDateString("en-GB")} → {new Date(task.end).toLocaleDateString("en-GB")}
+                                                    {formatDate(task.start)} → {formatDate(task.end)}
                                                 </div>
                                             </div>
                                             {expandedTask === index && (

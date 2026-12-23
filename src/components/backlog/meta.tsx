@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BUSINESS_TIME_ZONE } from "../../../services/utils";
 
 // Labels and colours shared by every backlog screen, so a page type or a
 // priority reads the same on the queue, the owner's list and the entry screen.
@@ -47,14 +48,16 @@ export const formatSeconds = (total: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 };
 
-/** "Today 9:12", or the date for anything older. */
+/** "Today 9:12", or the date for anything older, in Karachi time whatever
+ *  the device's clock (plans/stock-count-fixes.md 6.1). */
 export const formatWhen = (iso: string | null) => {
   if (!iso) return "-";
   const date = new Date(iso);
-  const today = new Date();
-  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (date.toDateString() === today.toDateString()) return `Today ${time}`;
-  return date.toLocaleDateString("en-GB");
+  const day = (value: Date) => value.toLocaleDateString("en-CA", { timeZone: BUSINESS_TIME_ZONE });
+  const time = date.toLocaleTimeString(undefined, {
+    hour: "numeric", minute: "2-digit", timeZone: BUSINESS_TIME_ZONE });
+  if (day(date) === day(new Date())) return `Today ${time}`;
+  return date.toLocaleDateString("en-GB", { timeZone: BUSINESS_TIME_ZONE });
 };
 
 export const personName = (person: { name?: string } | null) => person?.name || "-";
