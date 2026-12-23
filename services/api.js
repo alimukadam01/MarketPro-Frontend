@@ -2828,10 +2828,12 @@ export const createSupplierWithBalance = (token, data) =>
 // no, never how many - for a sales page to label what has run out.
 // all: every record rather than the first 25, for a picker that loads its
 // list once and filters it on the page (LookupCombobox).
-export const workLookup = async (token, kind, query = "", withStock = false, all = false) => {
+// rows: an invoice page's product picker - marks items with no stock row or
+// no count date, which a bill can't take (plans/stock-count-fixes.md 7).
+export const workLookup = async (token, kind, query = "", withStock = false, all = false, rows = false) => {
   const res = await backlogCall(
     "get",
-    `/backlog-work/lookup/${kind}/?q=${encodeURIComponent(query)}${withStock ? "&stock=1" : ""}${all ? "&all=1" : ""}`,
+    `/backlog-work/lookup/${kind}/?q=${encodeURIComponent(query)}${withStock ? "&stock=1" : ""}${all ? "&all=1" : ""}${rows ? "&rows=1" : ""}`,
     token);
   return res.ok ? res.data : [];
 };

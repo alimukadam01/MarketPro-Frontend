@@ -692,6 +692,7 @@ export default function BacklogInvoiceEntry({
                           setLineAnswers({});
                         }}
                         markOutOfStock={isSales}
+                        requireCountedStock
                         placeholder="Select product"
                         emptyText="No products yet."
                         notFoundText="No product matches that. Check the glossary."
