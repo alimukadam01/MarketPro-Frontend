@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useNavigate } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
-import { createIdMap, todayForInput } from "../../services/utils"
+import { createIdMap, nullIfBlank, todayForInput } from "../../services/utils"
 import { useAuth } from "../../services/AuthProvider"
 import { Plus, RotateCcwIcon, X } from "lucide-react";
 import {
@@ -63,7 +63,9 @@ const CreateInventoryItem = () => {
             newItemProductVariant: "",
             newItemCost: 0,
             productVariantAttr: "",
-            productVariantVal: ""
+            productVariantVal: "",
+            // Empty: the cost history shows everything (plans/stock-count-fixes.md 6.5).
+            history_cutover_date: ""
         },
     })
 
@@ -105,6 +107,10 @@ const CreateInventoryItem = () => {
                 return
             }
         }
+        if ((data.history_cutover_date || "") > todayForInput()) {
+            toast.error("The history cutover date cannot be in the future.")
+            return
+        }
 
         const ReqData: Record<string, unknown> = {
             product: parseInt(data.newItemProduct),
@@ -113,6 +119,7 @@ const CreateInventoryItem = () => {
             unit_price: parseFloat(data.unit_price),
             reorder_level: parseInt(data.reorder_level),
             notes: data.notes,
+            history_cutover_date: nullIfBlank(data.history_cutover_date),
             // On hand and reserved are not sent: the server sets on hand to
             // the quantity, and nothing is reserved.
         }
@@ -552,6 +559,16 @@ const CreateInventoryItem = () => {
                                     onChange={(key, count) => setCounts((prev) => ({ ...prev, [key]: count }))}
                                     creating
                                 />
+
+                                <div className="mb-6 grid grid-cols-2 gap-6">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="history_cutover_date">History cutover date</Label>
+                                        <Input id="history_cutover_date" type="date" max={todayForInput()} {...register("history_cutover_date")} />
+                                    </div>
+                                    <p className="self-end pb-2 text-xs text-muted-foreground">
+                                        The stock history starts from this day. Leave it empty to show all history. It does not change the stock.
+                                    </p>
+                                </div>
 
                                 <div className="mb-1 flex min-h-[8rem] flex-1 flex-col space-y-1">
                                     <Label htmlFor="notes">Notes</Label>

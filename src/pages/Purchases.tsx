@@ -2,6 +2,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner"
+import StockDeleteDialog from "@/components/ui/stock-delete-dialog";
 import DataTable from "@/components/ui/data-table";
 import { MetricCard } from "@/components/dashboard/MetricCard";
 import { PeriodSwitch } from "@/components/ui/period-switch";
@@ -20,8 +21,6 @@ import { PAGE_PERIODS, periodHint } from "../../services/periods";
 import { useAuth } from "../../services/AuthProvider"
 import {
   getPurchaseInvoiceList,
-  bulkDeletePurchaseInvoice,
-  deletePurchaseInvoice,
   getPurchasesSummary,
   getTotalPendingPurchaseInvoices,
   getTotalPendingPayment,
@@ -30,7 +29,6 @@ import {
 import { Eye, ArrowLeft, Plus, Filter, Edit, Trash2, Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Spinner } from "@/components/ui/spinner";
 import { SearchField } from "@/components/ui/search-field";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
 import { useListPeriod, useOnChange } from "@/hooks/use-period";
@@ -182,38 +180,13 @@ const Purchases = () => {
 
   // could be fired twice.
 
-  const [deleting, setDeleting] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const handleDeletion = async () => {
-    setDeleting(true);
-    try {
-      if (selectedRows.length <= 0) return
-
-      let is_deleted = false
-      try {
-        if (selectedRows.length > 1) {
-          is_deleted = await bulkDeletePurchaseInvoice(token, selectedRows)
-
-        } else {
-          is_deleted = await deletePurchaseInvoice(token, selectedRows[0])
-        }
-
-        if (is_deleted) {
-          toast.success("Purchase invoices deleted successfully.")
-          setIsDeleted(!isDeleted)
-          setSelectedRows([])
-        } else {
-          toast.error("Failed to delete Purchase invoices.")
-        }
-      } catch (error) {
-        toast.error("Failed to delete Purchase invoices.")
-        console.error(error)
-      }
-  
-    } finally {
-      setDeleting(false);
-    }
-  }
+  // Delete opens the stock warning first (plans/stock-count-fixes.md 5.6):
+  // the dialog shows what moves, then deletes.
+  const handleDeletion = () => {
+    if (selectedRows.length > 0) setDeleteOpen(true);
+  };
 
   const handleUpdateClick = () => {
     if (selectedRows.length !== 1) return
@@ -477,8 +450,8 @@ const Purchases = () => {
                   {permissions["edit"] ? <Edit className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   <span>View/Update</span>
                 </Button>
-                <Button variant="outline" size="sm" className="flex items-center space-x-2" onClick={handleDeletion} disabled={deleting || selectedRows.length === 0 || !permissions["delete"]}>
-                  {deleting ? <Spinner size={16} /> : permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                <Button variant="outline" size="sm" className="flex items-center space-x-2" onClick={handleDeletion} disabled={deleteOpen || selectedRows.length === 0 || !permissions["delete"]}>
+                  {permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   <span>Delete</span>
                 </Button>
               </div>
@@ -512,6 +485,16 @@ const Purchases = () => {
             open={filterWindowOpen}
             setOpen={setFilterWindowOpen}
             onActiveChange={setFilterCount}
+          />
+          <StockDeleteDialog
+            kind="purchases"
+            ids={selectedRows}
+            open={deleteOpen}
+            setOpen={setDeleteOpen}
+            onDeleted={() => {
+              setIsDeleted(!isDeleted);
+              setSelectedRows([]);
+            }}
           />
         </main>
       </div>

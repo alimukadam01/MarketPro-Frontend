@@ -401,7 +401,7 @@ const InventoryOverview = () => {
                 </Button>
                 <Button variant="outline" size="sm" className="flex items-center space-x-2" disabled={selectedRows.length !== 1 || !hasAccounting} onClick={() => setHistoryOpen(true)}>
                   {hasAccounting ? <History className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                  <span>Cost History</span>
+                  <span>Stock History</span>
                 </Button>
                 <Button variant="outline" size="sm" className="flex items-center space-x-2" onClick={handleDeletion} disabled={deleting || selectedRows.length === 0 || !permissions["delete"]}>
                   {deleting ? <Spinner size={16} /> : permissions["delete"] ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
@@ -439,7 +439,7 @@ const InventoryOverview = () => {
           <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
             <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
               <SheetHeader className="mb-4">
-                <SheetTitle>Cost history</SheetTitle>
+                <SheetTitle>Stock history</SheetTitle>
                 <SheetDescription>
                   {inventoryData?.find((row) => row.id === selectedRows[0])?.product || "Inventory item"}: every purchase, sale, count and cost edit, newest first.
                 </SheetDescription>

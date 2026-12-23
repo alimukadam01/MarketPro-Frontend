@@ -1251,8 +1251,8 @@ export const getInventoryItemDetail = async (token, businessId, itemId) => {
 
 /**
  * What has already moved this stock and is dated after `date` (YYYY-MM-DD):
- * { date, sold, received, returned, net } or null. A preview for the count
- * date's "carry forward" choice; the save recomputes it.
+ * { date, sold, received, returned, net } or null. A preview of what a
+ * back-dated count takes in; the save recomputes it.
  */
 export const getInventoryMovementsAfter = async (token, businessId, itemId, date) => {
   try {
@@ -1431,6 +1431,27 @@ export const returnReturnedItemToInventory = (token, itemId) =>
   returnedItemCall("post", `/returned-items/${itemId}/inventory-return/`, token, null,
     "Failed to restock item.");
 
+// Deleting sales invoices, purchase invoices or returns moves their stock back
+// (plans/stock-count-fixes.md Phase B). The preview gives the warning's
+// figures: { records, items, returns, restocked, taken_out, below_zero:
+// [{ product, takes_out, in_stock, taken_out, left }] }: items without
+// enough in stock, taken out down to 0 with `left` recorded as a stock
+// adjustment (no delete is refused). `keepStock` is the "Do not restock" /
+// "Do not take out of stock" box. Each returns { ok, data, error }.
+const STOCK_DELETES = {
+  sales: { path: "/sales-invoices", key: "invoice_ids" },
+  purchases: { path: "/purchase-invoices", key: "invoice_ids" },
+  returns: { path: "/returned-items", key: "returned_item_ids" },
+};
+
+export const getStockDeletePreview = (token, kind, ids) =>
+  returnedItemCall("post", `${STOCK_DELETES[kind].path}/delete-preview/`, token,
+    { [STOCK_DELETES[kind].key]: ids }, "Failed to work out what the delete moves.");
+
+export const deleteWithStock = (token, kind, ids, keepStock) =>
+  returnedItemCall("post", `${STOCK_DELETES[kind].path}/bulk-delete/`, token,
+    { [STOCK_DELETES[kind].key]: ids, keep_stock: keepStock }, "Failed to delete.");
+
 // Stock transfers and location stock (plans/location-stock.md). Each returns
 // { ok, data, error }: when the backend refuses ("Store holds 4, so 5 cannot
 // be moved from it."), that reason is what the user needs to see.
@@ -1454,6 +1475,32 @@ export const getLocationHoldings = (token, locationId) =>
 export const getLocationDeletePreview = (token, id) =>
   returnedItemCall("get", `/locations/${id}/delete-preview/`, token, null,
     "Failed to fetch what the location holds.");
+
+// Count history of a stock row (plans/stock-count-fixes.md 6.4). Each returns
+// { ok, data, error }; a refused delete ("Store holds 1, so ...") is the error.
+
+/**
+ * The counts at one location, newest first: { results: [{ id, counted_at,
+ * time, counted, by, saved_on, is_latest }] }. No location: the default's.
+ */
+export const getInventoryCounts = (token, businessId, itemId, locationId = null) =>
+  returnedItemCall("get",
+    `/inventory/${businessId}/items/${itemId}/counts/${locationId ? `?location=${locationId}` : ""}`,
+    token, null, "Failed to fetch the stock counts.");
+
+/**
+ * What deleting one count does, nothing changed: { is_latest, location,
+ * stock_before, stock_after, sales_lines, purchase_lines, counted_at,
+ * counted, held_from }.
+ */
+export const getCountDeletePreview = (token, businessId, itemId, entryId) =>
+  returnedItemCall("post", `/inventory/${businessId}/items/${itemId}/counts/${entryId}/delete-preview/`,
+    token, null, "Failed to work out what the delete changes.");
+
+/** Needs Inventory edit permission. */
+export const deleteInventoryCount = (token, businessId, itemId, entryId) =>
+  returnedItemCall("delete", `/inventory/${businessId}/items/${itemId}/counts/${entryId}/`,
+    token, null, "Failed to delete the count.");
 
 /** When the location holds stock, `confirmName` must be its name (as when deleting a person). */
 export const deleteLocation = (token, id, confirmName = null) =>
@@ -2783,10 +2830,12 @@ export const createSupplierWithBalance = (token, data) =>
 // no, never how many - for a sales page to label what has run out.
 // all: every record rather than the first 25, for a picker that loads its
 // list once and filters it on the page (LookupCombobox).
-export const workLookup = async (token, kind, query = "", withStock = false, all = false) => {
+// rows: an invoice page's product picker - marks items with no stock row or
+// no count date, which a bill can't take (plans/stock-count-fixes.md 7).
+export const workLookup = async (token, kind, query = "", withStock = false, all = false, rows = false) => {
   const res = await backlogCall(
     "get",
-    `/backlog-work/lookup/${kind}/?q=${encodeURIComponent(query)}${withStock ? "&stock=1" : ""}${all ? "&all=1" : ""}`,
+    `/backlog-work/lookup/${kind}/?q=${encodeURIComponent(query)}${withStock ? "&stock=1" : ""}${all ? "&all=1" : ""}${rows ? "&rows=1" : ""}`,
     token);
   return res.ok ? res.data : [];
 };
