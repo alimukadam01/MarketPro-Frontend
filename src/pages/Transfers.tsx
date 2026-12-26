@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { SearchField } from "@/components/ui/search-field";
 import { toast } from "sonner";
-import { ArrowLeft, Filter, Lock, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Eye, Filter, Lock, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../services/AuthProvider";
@@ -15,6 +15,7 @@ import { deleteStockTransfers, stockTransfersAPIPackage } from "../../services/a
 import { formatDate, listCountLabel } from "../../services/utils";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
 import { useFilterOptions } from "@/hooks/use-filter-options";
+import TransferDetailDialog from "@/components/inventory/transfer-detail-dialog";
 
 // Stock moved between locations (plans/location-stock.md). A transfer moves
 // no cost and is dated the day it was made.
@@ -56,6 +57,7 @@ const Transfers = () => {
   const [deleting, setDeleting] = useState(false);
   const [filterWindowOpen, setFilterWindowOpen] = useState(false);
   const [filterCount, setFilterCount] = useState(0);
+  const [detailOpen, setDetailOpen] = useState(false);
   const { token, getPermissions, user } = useAuth();
   // Transfers use the inventory permissions (owner, 11 Dec 2026).
   const permissions = getPermissions("inventory");
@@ -185,6 +187,13 @@ const Transfers = () => {
                     {permissions?.["create"] ? <Plus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                     <span>Create</span>
                   </Button>
+                  {/* Read only, in a dialog: a transfer has no screen of its own. */}
+                  <Button variant="outline" size="sm" className="flex items-center space-x-2"
+                    disabled={selectedRows.length !== 1 || !permissions?.["view"]}
+                    onClick={() => setDetailOpen(true)}>
+                    {permissions?.["view"] ? <Eye className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                    <span>View</span>
+                  </Button>
                   <Button variant="outline" size="sm" className="flex items-center space-x-2"
                     disabled={deleting || selectedRows.length === 0 || !permissions?.["delete"]}
                     onClick={handleDeletion}>
@@ -221,6 +230,12 @@ const Transfers = () => {
             open={filterWindowOpen}
             setOpen={setFilterWindowOpen}
             onActiveChange={setFilterCount}
+          />
+
+          <TransferDetailDialog
+            open={detailOpen}
+            setOpen={setDetailOpen}
+            transferId={selectedRows.length === 1 ? selectedRows[0] : null}
           />
         </main>
       </div>
