@@ -437,8 +437,10 @@ const InventoryOverview = () => {
           </div>
 
           <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
-            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
-              <SheetHeader className="mb-4">
+            {/* A flex column the window's height: the history scrolls its own
+                rows, so the panel never runs past the page. */}
+            <SheetContent side="right" className="flex w-full flex-col sm:max-w-2xl">
+              <SheetHeader className="mb-4 shrink-0">
                 <SheetTitle>Stock history</SheetTitle>
                 <SheetDescription>
                   {inventoryData?.find((row) => row.id === selectedRows[0])?.product || "Inventory item"}: every purchase, sale, count and cost edit, newest first.

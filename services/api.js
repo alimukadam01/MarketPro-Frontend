@@ -1278,7 +1278,8 @@ export const getInventoryMovementsAfter = async (token, businessId, itemId, date
 
 // A stock row's cost history, newest first (fix plan 5.4). Accounting data:
 // a 403 without accounting access. { count, average_cost, results } or null.
-export const getInventoryCostHistory = async (token, businessId, itemId, offset = 0, limit = 50) => {
+// Every row at once (owner, 24 Dec 2026): no offset or limit sent.
+export const getInventoryCostHistory = async (token, businessId, itemId) => {
   try {
     const res = await apiClient.get(
       `/inventory/${businessId}/items/${itemId}/cost-history/`,
@@ -1286,7 +1287,6 @@ export const getInventoryCostHistory = async (token, businessId, itemId, offset 
         headers: {
           Authorization: token,
         },
-        params: { offset, limit },
       },
     );
     if (res.status === 200) {

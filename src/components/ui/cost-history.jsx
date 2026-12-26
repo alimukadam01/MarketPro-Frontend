@@ -7,8 +7,6 @@ import DataTable from "@/components/ui/data-table";
 import { getInventoryCostHistory } from "../../../services/api";
 import { CostEntryTypeMap, formatDate, formatUnitCost } from "../../../services/utils";
 
-const PAGE = 50;
-
 // Kept in step with the safelist entry in tailwind.config.ts: DataTable
 // builds the grid class from this, so a value missing there loses its grid.
 // S.no, Date, What, Detail, Qty, In stock, Avg. cost. The date's 120px fits
@@ -44,6 +42,11 @@ const COLS_CONFIG = "[48px_120px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]
  * its bottom) and the rows start 6px below it. Move these if the form's
  * heading, label or spacing changes.
  *
+ * Every row loads at once, no "Show more" (owner, 24 Dec 2026). Both
+ * layouts keep the column headings fixed and scroll only the rows, in the
+ * project's thin scrollbar, inside the height they are given: the panel never
+ * runs past the page.
+ *
  * `headerRight` (Update Inventory Item): a field drawn at the right end of
  * the title, the History cutover date (owner, 23 Dec 2026). It takes the
  * place of the "History shown from" note, since the field shows the date.
@@ -56,21 +59,19 @@ const COLS_CONFIG = "[48px_120px_minmax(0,1.4fr)_minmax(0,1.2fr)_88px_72px_88px]
 const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = true, fill = false, headerRight = null }) => {
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
-  const [count, setCount] = useState(0);
   const [cutover, setCutover] = useState(null);
   const [loading, setLoading] = useState(false);
   // True until the first page lands, so the table shows its skeleton rather
   // than the empty message.
   const [firstLoad, setFirstLoad] = useState(true);
 
-  const load = async (offset = 0) => {
+  const load = async () => {
     if (!token || !itemId) return;
     setLoading(true);
     try {
-      const data = await getInventoryCostHistory(token, businessId, itemId, offset, PAGE);
+      const data = await getInventoryCostHistory(token, businessId, itemId);
       if (data) {
-        setRows((prev) => (offset ? [...prev, ...data.results] : data.results));
-        setCount(data.count);
+        setRows(data.results);
         setCutover(data.cutover || null);
       } else {
         toast.error("Failed to fetch the cost history.");
@@ -86,7 +87,7 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
 
   useEffect(() => {
     setFirstLoad(true);
-    load(0);
+    load();
   }, [token, itemId, refreshKey]);
 
   const openInvoice = (row) => {
@@ -165,15 +166,6 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
 
   const shownFrom = cutover && `History shown from ${formatDate(cutover)}`;
 
-  const showMore = rows.length < count && (
-    <div className="flex justify-center">
-      <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => load(rows.length)}>
-        {loading ? <Spinner size={16} /> : null}
-        <span>Show more ({count - rows.length})</span>
-      </Button>
-    </div>
-  );
-
   const empty = rows.length === 0 && !loading && !firstLoad && (
     <div className="bg-card rounded-lg border px-4 py-6 text-sm text-muted-foreground">
       Nothing has priced this stock yet. Its cost comes from purchase invoices, or from the cost typed on the item.
@@ -195,32 +187,28 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
           // bar sits beside the rows and they keep the headings' width.
           <div className="-mr-4 mt-1.5 min-h-0 space-y-[10px] overflow-y-auto pr-[10px] thin-scrollbar [scrollbar-gutter:stable]">
             <DataTable columns={columns} data={rows} colsConfig={COLS_CONFIG} loading={firstLoad} rowsOnly />
-            {showMore}
           </div>
         )}
       </div>
     );
   }
 
+  // The side panel on the Inventory list: it fills what its parent leaves
+  // (a flex column), headings fixed, rows scrolling as in `fill`.
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       {showTitle && title}
-      {!showTitle && cutover && <p className="mb-2 text-xs text-muted-foreground">{shownFrom}</p>}
+      {!showTitle && cutover && <p className="mb-2 shrink-0 text-xs text-muted-foreground">{shownFrom}</p>}
 
-      {rows.length === 0 && !loading && !firstLoad ? (
-        <div className="bg-card rounded-lg border px-4 py-6 text-sm text-muted-foreground">
-          Nothing has priced this stock yet. Its cost comes from purchase invoices, or from the cost typed on the item.
-        </div>
-      ) : (
-        <div className="space-y-[10px]">
-          <DataTable
-            columns={columns}
-            data={rows}
-            colsConfig={COLS_CONFIG}
-            loading={firstLoad}
-          />
-          {showMore}
-        </div>
+      {empty || (
+        <>
+          <div className="shrink-0">
+            <DataTable columns={columns} data={rows} colsConfig={COLS_CONFIG} headerOnly />
+          </div>
+          <div className="-mr-4 mt-[10px] min-h-0 flex-1 overflow-y-auto pr-[10px] thin-scrollbar [scrollbar-gutter:stable]">
+            <DataTable columns={columns} data={rows} colsConfig={COLS_CONFIG} loading={firstLoad} rowsOnly />
+          </div>
+        </>
       )}
     </div>
   );

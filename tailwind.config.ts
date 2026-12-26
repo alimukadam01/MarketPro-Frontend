@@ -39,6 +39,9 @@ export default {
 	// Saved by, Saved on (the delete icon sits outside the row). Kept in step
 	// with COLS_CONFIG in src/components/inventory/count-history-dialog.tsx.
 	"grid-cols-[48px_150px_80px_minmax(0,1fr)_96px]",
+	// Transfer details dialog (Transfers): S.no, Product, Quantity, Unit. Kept
+	// in step with COLS_CONFIG in src/components/inventory/transfer-detail-dialog.tsx.
+	"grid-cols-[48px_minmax(0,1fr)_96px_80px]",
 	"grid-cols-[48px_1fr_1fr_1fr_1fr_512px]",
     "border-2",
     "border-2",
