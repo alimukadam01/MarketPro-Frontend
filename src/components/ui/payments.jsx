@@ -87,7 +87,11 @@ function Payments({
   // The invoice's date (YYYY-MM-DD). A payment on an invoice can't be dated
   // before it; money paid ahead is a Payment Received or Payment Made.
   invoiceDate = null,
+  // Any other invoice with payments, by its resource ("service-purchase-
+  // invoices"). isSalesPayment still says which way the money goes.
+  invoiceKind = null,
 }) {
+  const resource = invoiceKind ?? isSalesPayment;
   const { token, getPermissions } = useAuth();
   const isStaged = !invoiceId && typeof onStagedChange === "function";
   const isDeferred = !!invoiceId && typeof onPendingChange === "function";
@@ -144,8 +148,8 @@ function Payments({
       const [data, settled] = liveApi
         ? await Promise.all([liveApi.list(), liveApi.settlement ? liveApi.settlement() : null])
         : await Promise.all([
-          getPaymentsList(token, invoiceId, isSalesPayment),
-          getInvoiceSettlement(token, invoiceId, isSalesPayment),
+          getPaymentsList(token, invoiceId, resource),
+          getInvoiceSettlement(token, invoiceId, resource),
         ]);
       if (data) {
         setPayments(data)
@@ -259,7 +263,7 @@ function Payments({
         const body = paymentRequestBody(payload, imageFile);
         const result = liveApi
           ? await liveApi.create(body)
-          : { ok: await createPayment(token, invoiceId, isSalesPayment, body), error: null };
+          : { ok: await createPayment(token, invoiceId, resource, body), error: null };
         if (result.ok) {
           toast.success("Payment created successfully!");
           resetForm();
@@ -422,7 +426,7 @@ function Payments({
       try {
         const result = liveApi
           ? await liveApi.remove(paymentId)
-          : { ok: await deletePayment(token, invoiceId, isSalesPayment, paymentId), error: null };
+          : { ok: await deletePayment(token, invoiceId, resource, paymentId), error: null };
         if (result.ok) {
           toast.success("Payment deleted.");
           fetchPayments();

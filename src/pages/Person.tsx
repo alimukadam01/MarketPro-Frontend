@@ -72,6 +72,12 @@ const ROLE_INFO = {
     side: "Payable",
     listed: "Listed in purchase invoices and quotations.",
   },
+  // Services plan, P6: under People, whether or not Services is on.
+  worker: {
+    label: "Worker",
+    side: "Payable",
+    listed: "Listed in service invoices and job rates.",
+  },
 };
 
 const Person = () => {
@@ -141,6 +147,7 @@ const Person = () => {
 
   const customer = person?.roles?.customer || null;
   const supplier = person?.roles?.supplier || null;
+  const worker = person?.roles?.worker || null;
   const isWalkIn = !!person?.is_walk_in;
 
   const populate = (data) => {
@@ -366,13 +373,15 @@ const Person = () => {
 
   const roleRow = (kind) => {
     const info = ROLE_INFO[kind];
-    const role = kind === "customer" ? customer : supplier;
+    const role = kind === "customer" ? customer : kind === "worker" ? worker : supplier;
+    // What the role's documents are called in its hints.
+    const documents = kind === "customer" ? "sales" : kind === "worker" ? "service" : "purchase";
     // The role's own khaata, which can sit on either side: a customer's
     // advance is Payable. Any balance at all keeps the role active.
     const roleBalance = role?.balance || 0;
     const balanceSide = (roleBalance > 0) === (kind === "customer") ? "Receivable" : "Payable";
     let status = "Not held";
-    let hint = `${info.listed} Add the role to use ${kind === "customer" ? "sales" : "purchase"} documents.`;
+    let hint = `${info.listed} Add the role to use ${documents} documents.`;
     let action = "add";
     let locked = false;
     if (role?.is_active) {
@@ -390,7 +399,7 @@ const Person = () => {
     } else if (role) {
       status = "Inactive";
       action = "activate";
-      hint = `Kept with its history, but not offered in ${kind === "customer" ? "sales" : "purchase"} documents.`;
+      hint = `Kept with its history, but not offered in ${documents} documents.`;
     }
     // Ticked = an active role. Ticking adds a role the person does not hold
     // or reactivates one; unticking deactivates it (never deletes it).
@@ -643,6 +652,7 @@ const Person = () => {
                 <h2 className="mb-3 text-base font-semibold leading-5">Roles</h2>
                 {roleRow("customer")}
                 {roleRow("supplier")}
+                {roleRow("worker")}
                 <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
                   Loans need no role. Anyone can lend to you or borrow from you: a loan you take goes on
                   Payable, a loan you give goes on Receivable.

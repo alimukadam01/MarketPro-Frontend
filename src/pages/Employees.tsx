@@ -52,6 +52,8 @@ const ALL_MODULES = [
   { key: "backlog_entries", label: "Backlog" },
   { key: "accounting",     label: "Accounting" },
   { key: "targets",        label: "Targets" },
+  // Jobs, worker rates and service invoices (Services plan, Phase I).
+  { key: "services",       label: "Services" },
 ]
 
 const cols = [

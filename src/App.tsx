@@ -22,6 +22,9 @@ import UpdatePurchaseInvoice from "./pages/UpdatePurchaseInvoice";
 import Products from "./pages/Products";
 import CreateProduct from "./pages/CreateProduct";
 import UpdateProduct from "./pages/UpdateProduct";
+import JobForm from "./pages/JobForm";
+import ServiceInvoices from "./pages/ServiceInvoices";
+import ServicePurchaseInvoiceForm from "./pages/ServicePurchaseInvoiceForm";
 
 import InventoryOverview from "./pages/InventoryOverview";
 import CreateInventoryItem from "./pages/CreateInventoryItem";
@@ -107,6 +110,14 @@ const App = () => {
           <Route path="/products" element={<ProtectedRoute module="products"><Products /></ProtectedRoute>} />
           <Route path="/products/create-product" element={<ProtectedRoute module="products" action="create"><CreateProduct /></ProtectedRoute>} />
           <Route path="/products/update-product" element={<ProtectedRoute module="products" action="edit"><UpdateProduct /></ProtectedRoute>} />
+          {/* Jobs live on Products & Services, under the services permission. */}
+          <Route path="/products/create-job" element={<ProtectedRoute module="services" action="create"><JobForm /></ProtectedRoute>} />
+          <Route path="/products/update-job" element={<ProtectedRoute module="services" action="edit"><JobForm /></ProtectedRoute>} />
+
+          {/* Services: the service invoices workers send (Services plan, Phase I). */}
+          <Route path="/services" element={<ProtectedRoute module="services"><ServiceInvoices /></ProtectedRoute>} />
+          <Route path="/services/create-invoice" element={<ProtectedRoute module="services" action="create"><ServicePurchaseInvoiceForm /></ProtectedRoute>} />
+          <Route path="/services/update-invoice" element={<ProtectedRoute module="services" action="edit"><ServicePurchaseInvoiceForm /></ProtectedRoute>} />
 
           {/* People: one record per person; customer and supplier are roles.
               The old /customers and /suppliers routes are gone, with no
