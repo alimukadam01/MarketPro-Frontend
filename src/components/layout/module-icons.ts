@@ -1,5 +1,5 @@
 import {
-  Archive, ClipboardList, FileText, FolderOpen, Home, Landmark, MapPin, Package,
+  Archive, ClipboardList, FileText, FolderOpen, Hammer, Home, Landmark, MapPin, Package,
   PackageOpen, ShoppingCart, Target, Truck, Undo2, UserCog, Users, Wallet2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -26,5 +26,6 @@ export const MODULE_ICONS: Record<string, LucideIcon> = {
   backlog: ClipboardList,
   accounting: Landmark,
   targets: Target,
+  services: Hammer,
   employees: UserCog,
 };
