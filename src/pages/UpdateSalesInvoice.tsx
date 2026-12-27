@@ -19,6 +19,9 @@ import {
   lineProductLabel,
   lineTotal,
   formatCustomerLabel,
+  canSellOn,
+  saleProductLabel,
+  OUT_OF_STOCK_ON_DATE,
 } from "../../services/utils"
 import { useAuth } from "../../services/AuthProvider"
 import {
@@ -272,6 +275,11 @@ const UpdateSalesInvoice = () => {
 
   const onSubmit = async (data) => {
 
+    if (blockedLines.length > 0) {
+      toast.error(`${blockedLines.length === 1 ? "A line is" : `${blockedLines.length} lines are`} out of stock on this date. Change the date or remove ${blockedLines.length === 1 ? "it" : "them"}.`)
+      return
+    }
+
     // Before the payload, so a half-filled row is named on screen rather than
     // coming back as a bare failure toast.
     const { charges, error } = normaliseExtraCharges(data.extra_charges)
@@ -450,6 +458,9 @@ const UpdateSalesInvoice = () => {
         discount: item.discount || { type: "percentage", value: 0 },
         returned_quantity: item.returned_quantity || 0,
         returnable_quantity: item.returnable_quantity ?? item.net_quantity ?? 0,
+        // Held back by the stock count: moving the date past the count would
+        // take its stock out (BD4).
+        stock_skipped: !!item.stock_skipped,
       })),
       amount_paid: amount_paid || 0,
       newItemProduct: "",
@@ -477,18 +488,33 @@ const UpdateSalesInvoice = () => {
     })),
     [customers])
 
+  // The invoice's date decides which out-of-stock items it may take: only
+  // dated before an item's stock count does a line move no stock (BD1-BD4).
+  const invoiceDate = watch("date_issued")
+  // Lines the date no longer allows: an item out of stock, not before its
+  // count, on a line that would now move stock - one added here (a negative
+  // id), or a saved one the count held back. A saved line that already took
+  // its stock out moves nothing more. Red, and Update stays off.
+  const blockedLines = invoiceItems.filter((item) => {
+    if (item.is_returned) return false
+    if (!(Number(item.id) < 0 || item.stock_skipped)) return false
+    const row = products[item.product?.id]
+    return !!row && !canSellOn(row, invoiceDate)
+  })
+  const blockedIds = new Set(blockedLines.map((item) => item.id))
+
   const productOptions = useMemo(
     () => Object.entries(products).map(([value, item]) => ({
       value,
-      label: item.available_quantity > 0
-        ? `${item.product.base.name} (${item.product.name}) (available: ${item.available_quantity})`
-        : `${item.product.base.name} (${item.product.name}) - out of stock`,
+      label: saleProductLabel(item, invoiceDate),
       keywords: [item.product.base.name, item.product.name],
       // Listed but not pickable: a product that has run out is still there,
       // so it is not taken for missing - restocked on Inventory, not here.
-      disabled: !(item.available_quantity > 0),
+      // Unless the invoice is dated before the item's stock count: such a
+      // line moves no stock (register BD1).
+      disabled: !canSellOn(item, invoiceDate),
     })),
-    [products])
+    [products, invoiceDate])
 
   // A customer typed here that MarketPro does not have: the Create button
   // in the picker opens its dialog with the name filled in. Products are
@@ -774,7 +800,7 @@ const UpdateSalesInvoice = () => {
               />
             )}
           />
-          <SubmitButton type="submit" className="w-full" pending={pending} pendingLabel="Updating…">Update Invoice</SubmitButton>
+          <SubmitButton type="submit" className="w-full" pending={pending} pendingLabel="Updating…" disabled={blockedLines.length > 0}>Update Invoice</SubmitButton>
           {/* Cancelling is the one status a person sets; everything else is
               derived from the invoice. It returns the goods to stock. */}
           {status === "X" ? (
@@ -923,8 +949,14 @@ const UpdateSalesInvoice = () => {
           rows={invoiceItems.map((item, idx) => ({
             key: `${item.id}-${idx}`,
             dimmed: item.is_returned,
+            invalid: blockedIds.has(item.id),
             cells: [
-              <span title={lineProductLabel(item)}>{lineProductLabel(item)}</span>,
+              blockedIds.has(item.id) ? (
+                <div className="min-w-0 leading-5">
+                  <div className="truncate" title={lineProductLabel(item)}>{lineProductLabel(item)}</div>
+                  <div className="text-xs text-destructive">{OUT_OF_STOCK_ON_DATE}</div>
+                </div>
+              ) : <span title={lineProductLabel(item)}>{lineProductLabel(item)}</span>,
               item.quantity,
               Number(item.unit_price).toLocaleString(),
               formatLineDiscount(item.discount),

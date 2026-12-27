@@ -18,6 +18,9 @@ import {
   lineProductLabel,
   lineTotal,
   formatCustomerLabel,
+  canSellOn,
+  saleProductLabel,
+  OUT_OF_STOCK_ON_DATE,
 } from "../../services/utils"
 import { useAuth } from "../../services/AuthProvider"
 import {
@@ -177,6 +180,11 @@ const CreateSalesInvoice = () => {
       : "C"
 
   const onSubmit = async (data) => {
+
+    if (blockedLines.length > 0) {
+      toast.error(`${blockedLines.length === 1 ? "A line is" : `${blockedLines.length} lines are`} out of stock on this date. Change the date or remove ${blockedLines.length === 1 ? "it" : "them"}.`)
+      return
+    }
 
     const { newItemPrice, newItemProduct, newItemQuantity, ...rest } = data
 
@@ -360,20 +368,31 @@ const CreateSalesInvoice = () => {
     })),
     [customers])
 
+  // The invoice's date decides which out-of-stock items it may take: only
+  // dated before an item's stock count does a line move no stock (BD1-BD4).
+  const invoiceDate = watch("date_issued")
+  // Lines the date no longer allows: an item out of stock, not before its
+  // count. Red, and Create stays off until the date or the line changes.
+  const blockedLines = invoiceItems.filter((item) => {
+    const row = products[item.product?.id]
+    return !!row && !canSellOn(row, invoiceDate)
+  })
+  const blockedIds = new Set(blockedLines.map((item) => item.id))
+
   const productOptions = useMemo(
     () => Object.entries(products).map(([value, item]) => ({
       value,
-      label: item.available_quantity > 0
-        ? `${item.product.base.name} (${item.product.name}) (available: ${item.available_quantity})`
-        : `${item.product.base.name} (${item.product.name}) - out of stock`,
+      label: saleProductLabel(item, invoiceDate),
       // the bare names too, so a search for "shirt" is not defeated by the
       // quantity and variant the label carries
       keywords: [item.product.base.name, item.product.name],
       // Listed but not pickable: a product that has run out is still there,
       // so it is not taken for missing - restocked on Inventory, not here.
-      disabled: !(item.available_quantity > 0),
+      // Unless the invoice is dated before the item's stock count: such a
+      // line moves no stock (register BD1).
+      disabled: !canSellOn(item, invoiceDate),
     })),
-    [products])
+    [products, invoiceDate])
 
   // A customer typed here that MarketPro does not have: the Create button
   // in the picker opens its dialog with the name filled in. Products are
@@ -529,7 +548,7 @@ const CreateSalesInvoice = () => {
               />
             )}
           />
-          <SubmitButton type="submit" className="w-full" pending={pending} pendingLabel="Creating…">Create Invoice</SubmitButton>
+          <SubmitButton type="submit" className="w-full" pending={pending} pendingLabel="Creating…" disabled={blockedLines.length > 0}>Create Invoice</SubmitButton>
         </>
       }
       side={
@@ -646,8 +665,14 @@ const CreateSalesInvoice = () => {
           emptyText="No items yet. Pick a product above to add the first one."
           rows={invoiceItems.map((item) => ({
             key: item.id,
+            invalid: blockedIds.has(item.id),
             cells: [
-              <span title={lineProductLabel(item)}>{lineProductLabel(item)}</span>,
+              blockedIds.has(item.id) ? (
+                <div className="min-w-0 leading-5">
+                  <div className="truncate" title={lineProductLabel(item)}>{lineProductLabel(item)}</div>
+                  <div className="text-xs text-destructive">{OUT_OF_STOCK_ON_DATE}</div>
+                </div>
+              ) : <span title={lineProductLabel(item)}>{lineProductLabel(item)}</span>,
               item.quantity,
               Number(item.unit_price).toLocaleString(),
               formatLineDiscount(item.discount),
