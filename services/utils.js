@@ -71,6 +71,7 @@ const ConfigKeys = [
   "expenses",
   "accounting",
   "targets",
+  "services",
 ];
 
 // The purchase-side twin of getStatusColor below. Separate because the two

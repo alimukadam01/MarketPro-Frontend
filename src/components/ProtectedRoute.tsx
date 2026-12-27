@@ -51,8 +51,11 @@ const ProtectedRoute = ({ children, module, action = null, entry = false, phone 
   // check's "access denied" toast and bounce.
   const phoneBlocked = isPhone && (isDataEntry || !phone)
 
-  const shouldRedirect = !sessionOver && !phoneBlocked && module && config && permissions &&
-  (config[module] === false || (action && permissions[action] === false))
+  // A module the business has switched off is closed whatever the user's
+  // permissions say (an admin, or a login from before the module existed,
+  // may have none for it).
+  const shouldRedirect = !sessionOver && !phoneBlocked && module && config &&
+  (config[module] === false || (permissions && action && permissions[action] === false))
 
   useEffect(() => {
     if (shouldRedirect) {

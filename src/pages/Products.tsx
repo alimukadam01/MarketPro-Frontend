@@ -71,12 +71,14 @@ const Products = () => {
   // requests, and one must not speak for the other.
   const [totalProductsLoading, setTotalProductsLoading] = useState(true);
   const { token } = useAuth() || null;
-  const { getPermissions } = useAuth()
+  const { getPermissions, config } = useAuth()
   const permissions = getPermissions("products")
+  // Services switched off for the business: the page is Products only.
+  const servicesOff = config !== null && config?.services === false
   // Jobs need the services permission; without it the page is products
   // only, as before.
   const servicePermissions = getPermissions("services") || {}
-  const showJobs = !!servicePermissions["view"]
+  const showJobs = !servicesOff && !!servicePermissions["view"]
   const [tab, setTab] = useState<"products" | "jobs">("products");
   const [jobsData, setJobsData] = useState(null);
   const [totalJobs, setTotalJobs] = useState(null);
@@ -260,7 +262,7 @@ const Products = () => {
                   onClick={() => navigate("/")}
                 />
                 <div className="flex-1 items-center justify-between">
-                  <h1 className="text-2xl font-semibold">Products &amp; Services</h1>
+                  <h1 className="text-2xl font-semibold">{servicesOff ? "Products" : "Products & Services"}</h1>
                   <p className="text-sm text-muted-foreground">
                     View and manage products{showJobs ? " and the jobs workers do for you" : ""}.
                   </p>
