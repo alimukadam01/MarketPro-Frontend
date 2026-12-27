@@ -14,7 +14,8 @@ export const sidebarItems = [
   { name: "Expenses",            icon: MODULE_ICONS.expenses,        href: "/expenses",            module: "expenses" },
   { name: "Projects",            icon: MODULE_ICONS.projects,        href: "/projects",            module: "projects" },
   { name: "Purchase Quotations", icon: MODULE_ICONS.quotations,      href: "/purchase-quotations", module: "quotations" },
-  { name: "Products & Services", icon: MODULE_ICONS.products,        href: "/products",            module: "products" },
+  // Just "Products" when the business has Services switched off.
+  { name: "Products & Services", icon: MODULE_ICONS.products,        href: "/products",            module: "products", nameWithoutServices: "Products" },
   // Customers and suppliers are roles of a person now (register S2).
   { name: "People",              icon: MODULE_ICONS.people,          href: "/people",              module: "people" },
   { name: "Locations",           icon: MODULE_ICONS.locations,       href: "/locations",           module: "locations" },

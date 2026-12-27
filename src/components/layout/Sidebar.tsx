@@ -22,6 +22,7 @@ export function Sidebar({ onCollapseChange }: SidebarProps) {
   }
 
   const isAdmin = user.role === 'admin'
+  const servicesOff = config !== null && config.services === false
 
   const handleToggle = () => {
     const newCollapsed = !isCollapsed;
@@ -84,7 +85,7 @@ export function Sidebar({ onCollapseChange }: SidebarProps) {
               <Icon className={cn("w-5 h-5", !isCollapsed && "mr-3")} />
               {!isCollapsed && (
                 <span className="flex flex-1 items-center justify-between gap-1">
-                  {item.name}
+                  {servicesOff && item.nameWithoutServices ? item.nameWithoutServices : item.name}
                   {locked && <Lock className="w-3 h-3" />}
                 </span>
               )}
