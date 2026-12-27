@@ -7,6 +7,8 @@ export interface InvoiceItemsRow {
   cells: ReactNode[];
   /** A returned line: still listed, but no longer counted. */
   dimmed?: boolean;
+  /** A line that can't be saved as it is (outlined red); the page says why. */
+  invalid?: boolean;
   /** Icon buttons, rendered outside the row the way the invoice screens always have. */
   actions?: ReactNode;
 }
@@ -139,7 +141,7 @@ export function InvoiceItemsTable({
             (a stock row and its cost note): the row grows rather than
             clipping. A one-line row is 35px, as before. */}
         <div
-          className={`bg-card rounded-lg border border-border min-h-[35px] py-1.5 flex flex-1 items-center px-4 ${row.dimmed ? "opacity-50" : ""}`}
+          className={`bg-card rounded-lg border ${row.invalid ? "border-destructive bg-destructive/5" : "border-border"} min-h-[35px] py-1.5 flex flex-1 items-center px-4 ${row.dimmed ? "opacity-50" : ""}`}
         >
           <div className={`${grid} text-sm`}>
             <div>{idx + 1}</div>

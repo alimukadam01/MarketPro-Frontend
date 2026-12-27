@@ -36,7 +36,7 @@ import {
 } from "../../../services/api";
 import {
   PurchaseInvoiceStatusMap, formatLineDiscount, formatLineExtras, formatLineTax, lineTax, lineTotal, normaliseExtraCharges,
-  sameLineExtras,
+  sameLineExtras, isBeforeStockCount, OUT_OF_STOCK_ON_DATE,
 } from "../../../services/utils";
 import {
   EMPTY_LINE_DISCOUNT, EMPTY_LINE_TAX, ExtraFieldInputs, LineDiscountInput, LineTaxInput,
@@ -62,6 +62,8 @@ type Line = {
   tax?: { type?: string; value?: number };
   /** The extra fields its product asks, to name a new line's answers. */
   fields?: unknown[];
+  /** A saved sales line the stock count held back (register BD4). */
+  stock_skipped?: boolean;
 };
 
 /** A line as the entry form loads it back from the server. */
@@ -76,6 +78,7 @@ const savedLine = (line): Line => ({
   extra_fields_display: line.extra_fields_display || [],
   discount: line.discount || { type: "percentage", value: 0 },
   ...(line.tax ? { tax: line.tax } : {}),
+  stock_skipped: !!line.stock_skipped,
 });
 
 /** What a line bills after its discount (services/utils lineTotal). */
@@ -195,6 +198,9 @@ export default function BacklogInvoiceEntry({
   const [project, setProject] = useState<Picked>(null);
   const [charges, setCharges] = useState<ExtraCharge[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
+  // The product picker's list (stock yes/no and count day), to check lines
+  // against the bill's date (register BD1-BD5).
+  const [variantStock, setVariantStock] = useState<Record<string, LookupItem>>({});
   // One section of the invoice column open at a time, the other a bar: the
   // items by default, the charges when their bar is clicked.
   const [openSection, setOpenSection] = useState<"items" | "charges">("items");
@@ -410,7 +416,20 @@ export default function BacklogInvoiceEntry({
       : { ...common, supplier: party ? Number(party.id) : null, status, delivery: delivery || null };
   };
 
+  // Sales lines the bill's date no longer allows: an item out of stock, not
+  // before its count, on a line that would move stock (a new one, or a saved
+  // one the count held back). Red, and the bill isn't saved (BD4, BD5).
+  const blockedKeys = new Set(isSales ? lines.filter((line) => {
+    if (!(line.id === null || line.stock_skipped)) return false;
+    const stock = variantStock[String(line.product)];
+    return !!stock && stock.in_stock === false && !isBeforeStockCount(stock.counted_at as string, dateIssued);
+  }).map((line) => line.key) : []);
+
   const save = async (): Promise<boolean> => {
+    if (blockedKeys.size > 0) {
+      toast.error(`${blockedKeys.size === 1 ? "A line is" : `${blockedKeys.size} lines are`} out of stock on this date. Change the date or remove ${blockedKeys.size === 1 ? "it" : "them"}.`);
+      return false;
+    }
     if (lines.length === 0) {
       toast.error("Add the items on the bill first.");
       return false;
@@ -693,6 +712,8 @@ export default function BacklogInvoiceEntry({
                         }}
                         markOutOfStock={isSales}
                         requireCountedStock
+                        saleDate={isSales ? dateIssued : undefined}
+                        onItemsLoaded={(items) => setVariantStock(Object.fromEntries(items.map((item) => [String(item.id), item])))}
                         placeholder="Select product"
                         emptyText="No products yet."
                         notFoundText="No product matches that. Check the glossary."
@@ -737,8 +758,14 @@ export default function BacklogInvoiceEntry({
                 emptyText="No items yet. Pick a product above to add the first one."
                 rows={lines.map((line) => ({
                   key: line.key,
+                  invalid: blockedKeys.has(line.key),
                   cells: [
-                    <span title={lineLabel(line)}>{lineLabel(line)}</span>,
+                    blockedKeys.has(line.key) ? (
+                      <div className="min-w-0 leading-5">
+                        <div className="truncate" title={lineLabel(line)}>{lineLabel(line)}</div>
+                        <div className="text-xs text-destructive">{OUT_OF_STOCK_ON_DATE}</div>
+                      </div>
+                    ) : <span title={lineLabel(line)}>{lineLabel(line)}</span>,
                     line.quantity,
                     money(line.price),
                     formatLineDiscount(line.discount),
