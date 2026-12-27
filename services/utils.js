@@ -25,6 +25,10 @@ export const PurchaseInvoiceStatusMap = {
   O: "Overdue",
 };
 
+// Service invoices (services app): the sales codes. Draft until it has a
+// worker and a job; Overdue is a Completed one unpaid past its due date.
+export const ServiceInvoiceStatusMap = { D: "Draft", C: "Completed", O: "Overdue", X: "Cancelled" };
+
 export const PaymentStatusMap = {
   P: "Paid",
   PP: "Partially Paid",
@@ -389,6 +393,9 @@ export const TransactionTypeMap = {
   loan_received: "Loan Received",
   other_income: "Other Income",
   purchase_payment: "Purchase Payment",
+  // Paid on a service invoice (services app); recorded from its payments
+  // dialog only, so it is in no create group below.
+  service_purchase_payment: "Service Invoice Payment",
   sales_return_refund: "Sales Return Refund",
   expense: "Expense",
   salary_payment: "Salary Payment",
@@ -559,6 +566,8 @@ export const CostEntryTypeMap = {
   edit: { label: "Cost edited", color: "bg-yellow-100 text-yellow-800" },
   // A deleted invoice or return whose stock was left as it was.
   adjustment: { label: "Stock adjusted", color: "bg-red-100 text-red-700" },
+  // A service invoice line's cost added to the whole row (Services plan, P2).
+  service: { label: "Cost added", color: "bg-teal-100 text-teal-700" },
 };
 
 export const formatAccountOption = (account) => {
@@ -1343,6 +1352,7 @@ export const personRolesLabel = (roles) => {
   const parts = [
     ["customer", "Customer"],
     ["supplier", "Supplier"],
+    ["worker", "Worker"],
   ]
     .filter(([key]) => roles?.[key])
     .map(([key, label]) => (roles[key].is_active ? label : `${label} (inactive)`));

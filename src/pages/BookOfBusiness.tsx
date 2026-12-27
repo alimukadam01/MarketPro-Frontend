@@ -280,6 +280,10 @@ const BookOfBusiness = () => {
                                         summary?.profit?.sales_tax
                                             ? `excludes ${formatCurrency(summary.profit.sales_tax)} sales tax`
                                             : null,
+                                        // Service lines not added to any stock row.
+                                        summary?.profit?.service_expenses
+                                            ? `after ${formatCurrency(summary.profit.service_expenses)} service expenses`
+                                            : null,
                                     ].filter(Boolean).join(" · ") || undefined}
                                     loading={summaryLoading}
                                     error={summaryFailed}
@@ -400,6 +404,19 @@ const BookOfBusiness = () => {
                                                 {formatCurrency(summary?.money_out?.supplier_payments)}
                                             </span>
                                         </div>
+                                        {/* Paid on service invoices (Services plan). Shown once
+                                            there is any, so a business without Services sees no
+                                            new line. */}
+                                        {!!summary?.money_out?.service_payments && (
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-muted-foreground">
+                                                    Service payments
+                                                </span>
+                                                <span>
+                                                    {formatCurrency(summary?.money_out?.service_payments)}
+                                                </span>
+                                            </div>
+                                        )}
                                         <div className="flex justify-between text-sm">
                                             <span className="text-muted-foreground">Salaries</span>
                                             <span>{formatCurrency(summary?.money_out?.salaries)}</span>

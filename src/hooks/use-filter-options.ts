@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
-  getCitiesList, getCustomersList, getEmployeesList, getLocationsList, getUnitsList,
-  moneyAccountsAPIPackage, productsAPIPackage, projectsAPIPackage, suppliersAPIPackage,
+  getCitiesList, getCustomersList, getEmployeesList, getJobsList, getLocationsList, getPeopleList,
+  getUnitsList, moneyAccountsAPIPackage, productsAPIPackage, projectsAPIPackage, suppliersAPIPackage,
 } from "../../services/api";
 import { AccountTypeMap, formatPartyLabel, formatCustomerLabel } from "../../services/utils";
 
@@ -9,7 +9,7 @@ export type FilterOption = { value: string; label: string; keywords?: string[] }
 
 export type FilterOptionKind =
   | "customers" | "suppliers" | "products" | "projects" | "accounts"
-  | "units" | "cities" | "locations" | "staff";
+  | "units" | "cities" | "locations" | "staff" | "workers" | "jobs";
 
 type Loaded = Record<FilterOptionKind, FilterOption[]>;
 type Loading = Record<FilterOptionKind, boolean>;
@@ -43,6 +43,13 @@ const LOADERS: Record<FilterOptionKind, (token: string, user) => Promise<FilterO
   })),
   locations: async (token) => (await getLocationsList(token))?.map((l) => ({
     value: String(l.id), label: l.name,
+  })),
+  // People with the Worker role, by the role's id (Services).
+  workers: async (token) => (await getPeopleList(token, { role: "worker" }))
+    ?.filter((p) => p.roles?.worker)
+    .map((p) => ({ value: String(p.roles.worker.id), label: p.name, keywords: [p.phone].filter(Boolean) })),
+  jobs: async (token) => (await getJobsList(token))?.map((j) => ({
+    value: String(j.id), label: j.name,
   })),
   // Whoever can enter an invoice: the owner (when it is the owner looking)
   // and the employees. The employee list is the admin's to read, so for an

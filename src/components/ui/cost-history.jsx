@@ -95,13 +95,15 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
       navigate("/purchases/update-invoice", { state: { invoice_id: row.purchase_invoice } });
     } else if (row.sales_invoice) {
       navigate("/sales/update-invoice", { state: { invoice_id: row.sales_invoice } });
+    } else if (row.type === "service" && row.source_id) {
+      navigate("/services/update-invoice", { state: { invoice_id: row.source_id } });
     }
   };
 
   // The kind of entry, and the invoice behind it when there is one.
   const what = (row) => {
     const type = CostEntryTypeMap[row.type] || { label: row.label, color: "bg-muted text-foreground" };
-    const linked = row.purchase_invoice || row.sales_invoice;
+    const linked = row.purchase_invoice || row.sales_invoice || (row.type === "service" && row.source_id);
     return (
       <span className="inline-flex items-center gap-2">
         <span className={`rounded px-2 py-0.5 text-xs font-medium ${type.color}`}>{type.label}</span>
@@ -124,6 +126,12 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
       return `${formatUnitCost(row.previous_cost)} → ${formatUnitCost(row.unit_cost)}${row.by ? ` · by ${row.by}` : ""}`;
     }
     if (row.type === "opening" && row.unit_cost !== null) return `at ${formatUnitCost(row.unit_cost)}`;
+    // The amount added to the row's value, or why it was not.
+    if (row.type === "service") {
+      return row.unit_cost !== null
+        ? `+${formatUnitCost(row.unit_cost)} · ${formatUnitCost(row.previous_cost)} → ${formatUnitCost(row.average_after)}`
+        : "Cost not applied: no stock on the day";
+    }
     if (row.type === "adjustment") {
       return `${row.unit_cost !== null ? `at ${formatUnitCost(row.unit_cost)}` : "at the average"}${row.by ? ` · by ${row.by}` : ""}`;
     }
@@ -132,7 +140,7 @@ const CostHistory = ({ token, businessId, itemId, refreshKey = 0, showTitle = tr
 
   const quantity = (row) => {
     if (row.type === "count") return `${row.quantity} counted`;
-    if (row.type === "edit" || row.type === "opening") return "";
+    if (row.type === "edit" || row.type === "opening" || row.type === "service") return "";
     return row.quantity > 0 ? `+${row.quantity}` : `${row.quantity}`;
   };
 
