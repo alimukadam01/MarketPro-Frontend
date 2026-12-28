@@ -36,6 +36,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import WalkInCustomer from "@/components/ui/walk-in-customer";
+import WhatsAppChoiceDialog from "@/components/ui/whatsapp-choice-dialog";
 import { useInvoiceActions } from "@/hooks/use-invoice-actions";
 import { SearchField } from "@/components/ui/search-field";
 import { useDebouncedSearch } from "@/hooks/use-debounced-search";
@@ -181,6 +182,7 @@ const Sales = () => {
   const {
     downloadInvoice, sendOnWhatsApp, isDownloading, isSending, isBusy,
     walkInDialogProps,
+    whatsappChoiceProps,
   } = useInvoiceActions();
 
   const toggleRowSelection = (id: string) => {
@@ -487,6 +489,7 @@ const Sales = () => {
           </div>
 
           <WalkInCustomer {...walkInDialogProps} />
+          <WhatsAppChoiceDialog {...whatsappChoiceProps} />
 
           <CustomFilter
             title="Filter Sales Invoices"

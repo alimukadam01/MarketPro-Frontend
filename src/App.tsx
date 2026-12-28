@@ -10,6 +10,7 @@ import PhoneDashboard from "./pages/phone/PhoneDashboard";
 import PhoneUpload from "./pages/phone/PhoneUpload";
 import { PhoneOr } from "./components/phone/PhoneOr";
 import Employees from "./pages/Employees";
+import BusinessSettings from "./pages/BusinessSettings";
 
 import Sales from "./pages/Sales";
 import CreateSalesInvoice from "./pages/CreateSalesInvoice";
@@ -186,6 +187,11 @@ const App = () => {
 
           {/* Employees — admin only (ProtectedRoute token check; page itself guards role) */}
           <Route path="/employees" element={<ProtectedRoute module="employees" action="create"><Employees /></ProtectedRoute>} />
+
+          {/* Business settings — owner only (ProtectedRoute token check; page itself guards role) */}
+          <Route path="/settings/business" element={<ProtectedRoute><BusinessSettings /></ProtectedRoute>} />
+          {/* The breadcrumb links "settings" to /settings */}
+          <Route path="/settings" element={<Navigate to="/settings/business" replace />} />
 
           {/* Public */}
           <Route path="/login" element={<Login />} />

@@ -1,7 +1,13 @@
 import { useState, useEffect } from "react";
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Document, Font, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { getInvoicePDFData } from "../../services/api";
-import { formatDate, formatLineDiscount } from "../../services/utils"
+import { formatDate, formatLineDiscount, isHexColor, tintOf } from "../../services/utils"
+import {
+  RLM, termLines, URDU_FONT_FAMILY, URDU_FONT_URL, URDU_TERMS_HEADING,
+} from "@/lib/urdu-terms"
+
+// Urdu terms print as real text in Lateef (lib/urdu-terms says why that font).
+Font.register({ family: URDU_FONT_FAMILY, src: URDU_FONT_URL })
 
 /* MarketPro theme, resolved from the HSL tokens in index.css */
 const COLORS = {
@@ -13,12 +19,24 @@ const COLORS = {
   wordmark: "#9CA3AF",     // ghosted, but dark enough to actually read
 };
 
+/* The business's own colour (invoice.branding, plans/invoice-personalization.md).
+   No colour, or MarketPro's own, keeps the theme above exactly; any other gets
+   a light tint worked out from it. Only accents change: the business name, the
+   rule, the table head and the NET AMOUNT row. */
+const themeFor = (brandColor) => {
+  if (!isHexColor(brandColor) || brandColor.toUpperCase() === COLORS.primary) {
+    return { primary: COLORS.primary, soft: COLORS.primarySoft }
+  }
+  return { primary: brandColor, soft: tintOf(brandColor) }
+}
+
 const money = (amount) => `PKR ${Number(amount || 0).toLocaleString()}`;
 
 const styles = StyleSheet.create({
   page: {
     paddingTop: 40,
-    paddingBottom: 64,
+    // room for the two-line footer
+    paddingBottom: 72,
     paddingHorizontal: 40,
     fontSize: 9,
     fontFamily: "Helvetica",
@@ -175,6 +193,16 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   dueLabel: { fontFamily: "Helvetica-Bold" },
+  // How Amount Paid came in (paid_by): small rows tucked under it.
+  paidByRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingLeft: 18,
+    paddingRight: 10,
+    paddingVertical: 1,
+    fontSize: 8,
+    color: COLORS.muted,
+  },
 
   /* ---------- FOOTER ---------- */
   footer: {
@@ -188,6 +216,61 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     fontSize: 7.5,
     color: COLORS.muted,
+  },
+  footerLine: {
+    marginBottom: 2,
+  },
+
+  /* ---------- BUSINESS BRANDING ---------- */
+  // With a logo the left of the header is logo + details side by side.
+  headerLeftWithLogo: {
+    width: "78%",
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  // At most 120 x 48: a logo keeps its shape, never stretched, and a narrow
+  // one takes only the width it needs.
+  logo: {
+    height: 48,
+    maxWidth: 120,
+    objectFit: "contain",
+    objectPosition: "left",
+    marginRight: 12,
+  },
+  headerDetails: {
+    flex: 1,
+  },
+  terms: {
+    marginTop: 22,
+  },
+  termsText: {
+    fontSize: 8,
+    color: COLORS.muted,
+  },
+  // English on the left half, Urdu on the right (owner, 2026-12-28).
+  termsColumns: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  termsHalf: {
+    width: "48%",
+  },
+  termRow: {
+    marginBottom: 2,
+  },
+  // Lateef runs small: 12pt sits beside the 8pt English.
+  urduText: {
+    fontFamily: URDU_FONT_FAMILY,
+    fontSize: 12,
+    color: COLORS.muted,
+    textAlign: "right",
+  },
+  urduHeading: {
+    fontFamily: URDU_FONT_FAMILY,
+    fontSize: 11,
+    color: COLORS.muted,
+    textAlign: "right",
   },
 });
 
@@ -231,6 +314,8 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
   const itemCol = anyLineDiscount ? styles.colItemWithDisc : styles.colItem
 
   const paid = Number(invoice.amount_paid || 0)
+  // How it was paid (owner, 2026-12-28); absent on older print data.
+  const paidBy = Array.isArray(invoice.paid_by) ? invoice.paid_by : []
   const balance = Number(invoice.total || 0) - paid
 
   // Mirrors SalesInvoice.adjust_totals: both are worked out on sub_total -
@@ -267,20 +352,49 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
     (charge) => charge && Number(charge.amount)
   )
 
+  // The business's look; none of it touches a figure. An invoice without
+  // `branding` prints in MarketPro's colours with no logo, numbers or terms.
+  const branding = invoice.branding || {}
+  const theme = themeFor(branding.brand_color)
+  const logo = branding.show_logo !== false ? branding.logo_data : null
+  const terms = (branding.terms || "").trim()
+  const urdu = (branding.terms_ur || "").trim()
+  // One row per term: English line i beside Urdu line i (blank lines skipped).
+  const englishLines = termLines(terms)
+  const urduLines = termLines(urdu)
+  const termRows = urdu
+    ? Array.from(
+        { length: Math.max(englishLines.length, urduLines.length) },
+        (_, i) => ({ english: englishLines[i] || "", urdu: urduLines[i] || "" }),
+      )
+    : []
+  const contact = [business.address, business.phone].filter(Boolean).join("   ·   ")
+
+  const businessDetails = (
+    <>
+      <Text style={[styles.businessName, { color: theme.primary }]}>{business.name}</Text>
+      <Text style={styles.businessMeta}>{business.address}</Text>
+      <Text style={styles.businessMeta}>{business.phone}</Text>
+    </>
+  )
+
   return (
     <Document>
       <Page size="A4" style={styles.page}>
 
         {/* Header */}
         <View style={styles.header} fixed>
-          <View style={styles.headerLeft}>
-            <Text style={styles.businessName}>{business.name}</Text>
-            <Text style={styles.businessMeta}>{business.address}</Text>
-            <Text style={styles.businessMeta}>{business.phone}</Text>
-          </View>
+          {logo ? (
+            <View style={styles.headerLeftWithLogo}>
+              <Image src={logo} style={styles.logo} />
+              <View style={styles.headerDetails}>{businessDetails}</View>
+            </View>
+          ) : (
+            <View style={styles.headerLeft}>{businessDetails}</View>
+          )}
           <Text style={styles.invoiceWord}>INVOICE</Text>
         </View>
-        <View style={styles.rule} fixed />
+        <View style={[styles.rule, { backgroundColor: theme.primary }]} fixed />
 
         {/* Bill to + invoice meta */}
         <View style={styles.columns}>
@@ -314,14 +428,18 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
           </View>
         </View>
 
-        {/* Items */}
-        <View style={styles.tableHead} fixed>
-          <Text style={[styles.headCell, styles.colSno]}>#</Text>
-          <Text style={[styles.headCell, itemCol]}>ITEM</Text>
-          <Text style={[styles.headCell, styles.colQty]}>QTY</Text>
-          <Text style={[styles.headCell, styles.colRate]}>RATE</Text>
-          {anyLineDiscount ? <Text style={[styles.headCell, styles.colDisc]}>DISC.</Text> : null}
-          <Text style={[styles.headCell, styles.colAmount]}>AMOUNT</Text>
+        {/* Items. Head and rows sit in one View, so the fixed head repeats
+            only on pages the table runs onto, never above terms that spill
+            onto a page of their own. (Rows left at their old indent on
+            purpose: their lines are unchanged.) */}
+        <View>
+        <View style={[styles.tableHead, { backgroundColor: theme.soft }]} fixed>
+          <Text style={[styles.headCell, styles.colSno, { color: theme.primary }]}>#</Text>
+          <Text style={[styles.headCell, itemCol, { color: theme.primary }]}>ITEM</Text>
+          <Text style={[styles.headCell, styles.colQty, { color: theme.primary }]}>QTY</Text>
+          <Text style={[styles.headCell, styles.colRate, { color: theme.primary }]}>RATE</Text>
+          {anyLineDiscount ? <Text style={[styles.headCell, styles.colDisc, { color: theme.primary }]}>DISC.</Text> : null}
+          <Text style={[styles.headCell, styles.colAmount, { color: theme.primary }]}>AMOUNT</Text>
         </View>
 
         {items.map((item, index) => (
@@ -349,6 +467,7 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
             </Text>
           </View>
         ))}
+        </View>
 
         {/* Totals */}
         <View style={styles.totals} wrap={false}>
@@ -380,9 +499,9 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
             </View>
           ))}
 
-          <View style={styles.netRow}>
-            <Text style={styles.netLabel}>NET AMOUNT</Text>
-            <Text style={styles.netValue}>{money(invoice.total)}</Text>
+          <View style={[styles.netRow, { backgroundColor: theme.soft }]}>
+            <Text style={[styles.netLabel, { color: theme.primary }]}>NET AMOUNT</Text>
+            <Text style={[styles.netValue, { color: theme.primary }]}>{money(invoice.total)}</Text>
           </View>
 
           {paid > 0 ? (
@@ -392,6 +511,15 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
             </View>
           ) : null}
 
+          {paid > 0
+            ? paidBy.map((row, index) => (
+                <View style={styles.paidByRow} key={`${row.label}-${index}`}>
+                  <Text>{row.label}</Text>
+                  <Text>{money(row.amount)}</Text>
+                </View>
+              ))
+            : null}
+
           {balance > 0 ? (
             <View style={styles.dueRow}>
               <Text style={styles.dueLabel}>Balance Due</Text>
@@ -400,9 +528,62 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
           ) : null}
         </View>
 
+        {/* Terms: once, after the totals; may run onto the next page, but the
+            heading never sits alone at the bottom of one. */}
+        {/* Terms start right under the totals and run on to the next page,
+            breaking only between terms (owner, 2026-12-28). With Urdu, each
+            term is a row: English on the left, its Urdu on the right, so the
+            two stay side by side across a page break. */}
+        {urdu ? (
+          <View style={styles.terms}>
+            {termRows.map((row, index) => {
+              const english = row.english ? (
+                <Text style={styles.termsText}>{row.english}</Text>
+              ) : null
+              const urduLine = row.urdu ? (
+                <Text style={styles.urduText}>{RLM}{row.urdu}</Text>
+              ) : null
+              const line = terms ? (
+                <View style={styles.termsColumns}>
+                  <View style={styles.termsHalf}>{english}</View>
+                  <View style={styles.termsHalf}>{urduLine}</View>
+                </View>
+              ) : urduLine
+              const urduHeading = (
+                <Text style={styles.urduHeading}>{RLM}{URDU_TERMS_HEADING}</Text>
+              )
+              // The headings never sit alone at the foot of a page: they
+              // travel with the first term.
+              return (
+                <View key={index} style={styles.termRow} wrap={false}>
+                  {index === 0 ? (
+                    terms ? (
+                      <View style={styles.termsColumns}>
+                        <View style={styles.termsHalf}>
+                          <Text style={styles.label}>TERMS & CONDITIONS</Text>
+                        </View>
+                        <View style={styles.termsHalf}>{urduHeading}</View>
+                      </View>
+                    ) : urduHeading
+                  ) : null}
+                  {line}
+                </View>
+              )
+            })}
+          </View>
+        ) : terms ? (
+          <View style={styles.terms}>
+            <Text style={styles.label} minPresenceAhead={24}>TERMS & CONDITIONS</Text>
+            <Text style={styles.termsText}>{terms}</Text>
+          </View>
+        ) : null}
+
         {/* Footer */}
         <View style={styles.footer} fixed>
-          <Text>Generated by Market Pro</Text>
+          <View>
+            {contact ? <Text style={styles.footerLine}>{contact}</Text> : null}
+            <Text>Generated by Market Pro</Text>
+          </View>
           <Text
             render={({ pageNumber, totalPages }) =>
               `Page ${pageNumber} of ${totalPages}`
