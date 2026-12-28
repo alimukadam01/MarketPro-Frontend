@@ -2327,6 +2327,14 @@ export const deleteEmployee = async (token, businessId, employeeId) => {
 };
 
 /**
+ * The invoice resource a payment call goes to: true for a sales invoice,
+ * false for a purchase invoice, or the resource itself - such as
+ * "service-purchase-invoices" - for any other invoice with payments.
+ */
+export const invoiceResource = (kind) =>
+  typeof kind === "string" ? kind : kind ? "sales-invoices" : "purchase-invoices";
+
+/**
  * What the khaata settles onto one invoice, and the totals the payments dialog
  * works from: paid (own payments + khaata), still owed, the room one more
  * payment may take, and the khaata lines (credit notes, on-account money).
@@ -2335,7 +2343,7 @@ export const deleteEmployee = async (token, businessId, employeeId) => {
 export const getInvoiceSettlement = async (token, invoiceId, is_sales_payment) => {
   try {
     const res = await apiClient.get(
-      `${is_sales_payment ? 'sales' : 'purchase'}-invoices/${invoiceId}/settlement/`,
+      `${invoiceResource(is_sales_payment)}/${invoiceId}/settlement/`,
       { headers: { Authorization: token } },
     );
     return res.status === 200 ? res.data : null;
@@ -2347,7 +2355,7 @@ export const getInvoiceSettlement = async (token, invoiceId, is_sales_payment) =
 
 export const getPaymentsList = async (token, invoiceId, is_sales_payment) => {
   try {
-    const res = await apiClient.get(`${is_sales_payment? 'sales': 'purchase'}-invoices/${invoiceId}/payments/`, {
+    const res = await apiClient.get(`${invoiceResource(is_sales_payment)}/${invoiceId}/payments/`, {
       headers: { Authorization: token },
     })
 
@@ -2496,7 +2504,7 @@ export const deleteInvoiceImage = async (token, invoiceId, is_sales_invoice, ima
 export const createPayment = async (token, invoiceId, is_sales_payment, data) => {
   try {
     const isMultipart = typeof FormData !== "undefined" && data instanceof FormData;
-    const res = await apiClient.post(`${is_sales_payment? 'sales': 'purchase'}-invoices/${invoiceId}/payments/`, data, {
+    const res = await apiClient.post(`${invoiceResource(is_sales_payment)}/${invoiceId}/payments/`, data, {
       headers: isMultipart
         ? { Authorization: token, "Content-Type": "multipart/form-data" }
         : { Authorization: token },
@@ -2512,7 +2520,7 @@ export const createPayment = async (token, invoiceId, is_sales_payment, data) =>
 
 export const updatePayment = async (token, invoiceId, is_sales_payment, paymentId, data) => {
   try {
-    const res = await apiClient.put(`${is_sales_payment? 'sales': 'purchase'}-invoices/${invoiceId}/payments/${paymentId}/`, data, {
+    const res = await apiClient.put(`${invoiceResource(is_sales_payment)}/${invoiceId}/payments/${paymentId}/`, data, {
       headers: { Authorization: token },
     });
     if (res.status === 200) return true;
@@ -2526,7 +2534,7 @@ export const updatePayment = async (token, invoiceId, is_sales_payment, paymentI
 
 export const deletePayment = async (token, invoiceId, is_sales_payment, paymentId) => {
   try {
-    const res = await apiClient.delete(`${is_sales_payment? 'sales': 'purchase'}-invoices/${invoiceId}/payments/${paymentId}/`, {
+    const res = await apiClient.delete(`${invoiceResource(is_sales_payment)}/${invoiceId}/payments/${paymentId}/`, {
       headers: { Authorization: token },
     });
     if (res.status === 204) return true;
@@ -2544,7 +2552,7 @@ export const deletePayment = async (token, invoiceId, is_sales_payment, paymentI
 export const deleteInvoiceRefund = async (token, invoiceId, is_sales_invoice, transactionId) => {
   try {
     const res = await apiClient.post(
-      `${is_sales_invoice ? "sales" : "purchase"}-invoices/${invoiceId}/delete-refund/`,
+      `${invoiceResource(is_sales_invoice)}/${invoiceId}/delete-refund/`,
       { transaction_id: transactionId },
       { headers: { Authorization: token } },
     );
@@ -3584,4 +3592,126 @@ export const getTermsImpact = async (token, appliesFrom, excludeId = null) => {
   if (excludeId) query.set("exclude", excludeId);
   return peopleRequest(token, "get", `/business-settings/terms/impact/?${query}`, undefined,
     "Failed to count the invoices.");
+};
+
+// ── Services (Phase I): jobs, worker rates, service invoices received ─────────
+//
+// One `services` permission covers all three. Every call answers
+// { ok, data, error } so a page can show the server's own reason.
+
+export const SERVICE_PURCHASE_INVOICES = "service-purchase-invoices";
+
+const servicesRequest = (token, method, url, data, fallback) =>
+  peopleRequest(token, method, url, data, fallback);
+
+const queryOf = (params = {}) => {
+  const query = new URLSearchParams(
+    Object.entries(params).filter(([, value]) => value !== null && value !== undefined && value !== "")
+  ).toString();
+  return query ? `?${query}` : "";
+};
+
+/** The jobs; ?search=, ?is_active=true|false. Returns the rows, or null. */
+export const getJobsList = async (token, params = {}) => {
+  const res = await servicesRequest(token, "get", `/jobs/${queryOf(params)}`, undefined, "Failed to load jobs.");
+  return res.ok ? res.data : null;
+};
+
+/** A search query as the list pages build it ("?search=..."). */
+export const searchJobs = async (token, searchQuery = null) => {
+  const res = await servicesRequest(token, "get", `/jobs/${searchQuery || ""}`, undefined, "Failed to load jobs.");
+  return res.ok ? res.data : null;
+};
+
+export const getJob = async (token, id) => {
+  const res = await servicesRequest(token, "get", `/jobs/${id}/`, undefined, "Failed to load the job.");
+  return res.ok ? res.data : null;
+};
+
+/** { name, unit (id, or null for Per job), description, is_active } */
+export const createJob = (token, data) =>
+  servicesRequest(token, "post", "/jobs/", data, "Failed to create the job.");
+
+export const updateJob = (token, id, data) =>
+  servicesRequest(token, "put", `/jobs/${id}/`, data, "Failed to update the job.");
+
+/** Deletes the job with its worker rates and its lines on service invoices.
+ *  When it is on invoices, `confirmName` must be its name. */
+export const deleteJob = (token, id, confirmName = null) =>
+  servicesRequest(token, "delete", `/jobs/${id}/`, confirmName ? { confirm_name: confirmName } : undefined,
+    "Failed to delete the job.");
+
+/** What deleting a job removes: { id, name, rates, invoices: [{ id, invoice_number, date_issued,
+ *  worker, status, lines, amount, becomes_draft }], stock_rows: [{ id, name, cost_added }], needs_name } */
+export const getJobDeletePreview = (token, id) =>
+  servicesRequest(token, "get", `/jobs/${id}/delete-preview/`, undefined, "Failed to load what the job is on.");
+
+/** ?job=&worker= */
+export const getWorkerRates = async (token, params = {}) => {
+  const res = await servicesRequest(token, "get", `/worker-rates/${queryOf(params)}`, undefined, "Failed to load the rates.");
+  return res.ok ? res.data : null;
+};
+
+/** { job, worker, rate, effective_from } */
+export const createWorkerRate = (token, data) =>
+  servicesRequest(token, "post", "/worker-rates/", data, "Failed to add the rate.");
+
+export const deleteWorkerRate = (token, id) =>
+  servicesRequest(token, "delete", `/worker-rates/${id}/`, undefined, "Failed to delete the rate.");
+
+/** The worker's rate for the job on a date: { rate, effective_from }, rate null when none. */
+export const getRateOn = async (token, worker, job, date) => {
+  const res = await servicesRequest(
+    token, "get", `/worker-rates/rate-on/${queryOf({ worker, job, date })}`, undefined, "Failed to load the rate.");
+  return res.ok ? res.data : null;
+};
+
+/** The list; `query` is what the list page builds (search, filters, period). */
+export const getServicePurchaseInvoices = async (token, query = "") => {
+  const res = await servicesRequest(
+    token, "get", `/${SERVICE_PURCHASE_INVOICES}/${query || ""}`, undefined, "Failed to load service invoices.");
+  return res.ok ? res.data : null;
+};
+
+export const getServicePurchaseSummary = (token, query = "") =>
+  getSummary(token, `/${SERVICE_PURCHASE_INVOICES}/summary/`, query);
+
+export const getServicePurchaseInvoice = async (token, id) => {
+  const res = await servicesRequest(
+    token, "get", `/${SERVICE_PURCHASE_INVOICES}/${id}/`, undefined, "Failed to load the service invoice.");
+  return res.ok ? res.data : null;
+};
+
+/** { worker, invoice_number, date_issued, status, tax, notes, lines: [{ id?, job, inventory_item, quantity, rate, discount, tax }] } */
+export const createServicePurchaseInvoice = (token, data) =>
+  servicesRequest(token, "post", `/${SERVICE_PURCHASE_INVOICES}/`, data, "Failed to save the service invoice.");
+
+export const updateServicePurchaseInvoice = (token, id, data) =>
+  servicesRequest(token, "put", `/${SERVICE_PURCHASE_INVOICES}/${id}/`, data, "Failed to update the service invoice.");
+
+// Cancelling is the one status a person sets; reinstating derives it again.
+export const cancelServicePurchaseInvoice = (token, id) =>
+  servicesRequest(token, "post", `/${SERVICE_PURCHASE_INVOICES}/${id}/cancel/`, {}, "Failed to cancel the invoice.");
+
+export const uncancelServicePurchaseInvoice = (token, id) =>
+  servicesRequest(token, "post", `/${SERVICE_PURCHASE_INVOICES}/${id}/uncancel/`, {}, "Failed to reinstate the invoice.");
+
+export const bulkDeleteServicePurchaseInvoices = (token, ids) =>
+  servicesRequest(token, "post", `/${SERVICE_PURCHASE_INVOICES}/bulk-delete/`, { invoice_ids: ids },
+      "Failed to delete.");
+
+/** { stock_rows: [{ id, name, quantity, unit_cost, cost_added }] } */
+export const getServicePurchaseDeletePreview = async (token, ids) => {
+  const res = await servicesRequest(
+    token, "post", `/${SERVICE_PURCHASE_INVOICES}/delete-preview/`, { invoice_ids: ids }, "Failed to load what changes.");
+  return res.ok ? res.data : null;
+};
+
+/** What a line's cost does to its stock row: { in_stock, average_before, average_after, applies, date }. */
+export const getServiceCostPreview = async (token, { inventoryItem, date, amount, invoice }) => {
+  const res = await servicesRequest(
+    token, "get",
+    `/${SERVICE_PURCHASE_INVOICES}/cost-preview/${queryOf({ inventory_item: inventoryItem, date, amount, invoice })}`,
+    undefined, "Failed to load the preview.");
+  return res.ok ? res.data : null;
 };

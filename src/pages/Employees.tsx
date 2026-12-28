@@ -52,6 +52,8 @@ const ALL_MODULES = [
   { key: "backlog_entries", label: "Backlog" },
   { key: "accounting",     label: "Accounting" },
   { key: "targets",        label: "Targets" },
+  // Jobs, worker rates and service invoices (Services plan, Phase I).
+  { key: "services",       label: "Services" },
   // The Business settings page (details, invoice look, terms): there is
   // nothing to create or delete there, so only view and edit can be ticked.
   { key: "business_settings", label: "Business settings", actions: ["view", "edit"] },

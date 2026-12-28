@@ -7,6 +7,8 @@ export interface InvoiceItemsRow {
   cells: ReactNode[];
   /** A returned line: still listed, but no longer counted. */
   dimmed?: boolean;
+  /** A line that can't be saved as it is (outlined red); the page says why. */
+  invalid?: boolean;
   /** Icon buttons, rendered outside the row the way the invoice screens always have. */
   actions?: ReactNode;
 }
@@ -43,6 +45,12 @@ interface InvoiceItemsTableProps {
    * columns still line up: the space inside is exactly the icons' slot.
    */
   headerOverActions?: boolean;
+  /**
+   * How many columns after S.no hold text, not figures: left-aligned, header
+   * and cells alike. 1 (the product) unless a table says otherwise - a
+   * service line has its job and the stock row its cost goes on.
+   */
+  textColumns?: number;
 }
 
 // The product takes whatever width is left; quantity, price and total are
@@ -57,8 +65,10 @@ const GRID_WITH_TWO = "grid grid-cols-[32px_minmax(0,1fr)_56px_88px_56px_56px_96
 const DISCOUNT_COLUMN = "Disc.";
 const TAX_COLUMN = "Tax";
 
-// The first column after S.no is the product; the rest are figures.
-const align = (index: number) => (index === 0 ? "" : "text-right tabular-nums");
+// The first column after S.no is the product (or the first textColumns); the
+// rest are figures.
+const alignFor = (textColumns: number) => (index: number) =>
+  (index < textColumns ? "" : "text-right tabular-nums");
 
 /**
  * Market Pro's table, as data-table.jsx draws it: a bordered header card, then
@@ -79,7 +89,9 @@ export function InvoiceItemsTable({
   showTax = true,
   grid: gridOverride,
   headerOverActions = false,
+  textColumns = 1,
 }: InvoiceItemsTableProps) {
+  const align = alignFor(textColumns);
   // The optional narrow columns, and their cells, are left out when no line
   // has one.
   const dropped = new Set(
@@ -125,8 +137,11 @@ export function InvoiceItemsTable({
   ) : (
     rows.map((row, idx) => (
       <div key={row.key} className="flex items-center gap-2">
+        {/* At least the header's 35px, and taller when a cell has two lines
+            (a stock row and its cost note): the row grows rather than
+            clipping. A one-line row is 35px, as before. */}
         <div
-          className={`bg-card rounded-lg border border-border h-[35px] flex flex-1 items-center px-4 ${row.dimmed ? "opacity-50" : ""}`}
+          className={`bg-card rounded-lg border ${row.invalid ? "border-destructive bg-destructive/5" : "border-border"} min-h-[35px] py-1.5 flex flex-1 items-center px-4 ${row.dimmed ? "opacity-50" : ""}`}
         >
           <div className={`${grid} text-sm`}>
             <div>{idx + 1}</div>
@@ -136,6 +151,12 @@ export function InvoiceItemsTable({
               // too narrow, and truncating would hide the colour.
               <div key={index} className="min-w-0">
                 <MarqueeCell>{cell}</MarqueeCell>
+              </div>
+            ) : index < textColumns ? (
+              // Another text column: left-aligned under its header, and free
+              // to take a second line; the cell truncates its own lines.
+              <div key={index} className="min-w-0">
+                {cell}
               </div>
             ) : (
               <div

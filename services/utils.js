@@ -25,6 +25,10 @@ export const PurchaseInvoiceStatusMap = {
   O: "Overdue",
 };
 
+// Service invoices (services app): the sales codes. Draft until it has a
+// worker and a job; Overdue is a Completed one unpaid past its due date.
+export const ServiceInvoiceStatusMap = { D: "Draft", C: "Completed", O: "Overdue", X: "Cancelled" };
+
 export const PaymentStatusMap = {
   P: "Paid",
   PP: "Partially Paid",
@@ -67,6 +71,7 @@ const ConfigKeys = [
   "expenses",
   "accounting",
   "targets",
+  "services",
 ];
 
 // The purchase-side twin of getStatusColor below. Separate because the two
@@ -185,6 +190,32 @@ export const formatDate = (dateString) => {
  * `new Date().toISOString()` converts to UTC first, so it reports yesterday
  * for the first five hours of every local day.
  */
+/**
+ * Back-dated sales of items out of stock (register BD1-BD4). A sale dated
+ * strictly before the day of an item's stock count moves no stock (the count
+ * already has it, sales/stock_rule.py), so the sales screens let an item that
+ * has run out be picked on such an invoice. Both are "YYYY-MM-DD"; an item
+ * never counted gets no exemption.
+ */
+export const isBeforeStockCount = (countedDay, invoiceDate) =>
+  !!countedDay && !!invoiceDate && invoiceDate < countedDay;
+
+/** Whether a stock row (from get_available_items) can go on a sale on this date. */
+export const canSellOn = (stockRow, invoiceDate) =>
+  Number(stockRow?.available_quantity) > 0 || isBeforeStockCount(stockRow?.stock_counted_at, invoiceDate);
+
+/** The picker's label for a stock row on a sale dated `invoiceDate`. */
+export const saleProductLabel = (stockRow, invoiceDate) => {
+  const name = `${stockRow.product.base.name} (${stockRow.product.name})`;
+  if (Number(stockRow.available_quantity) > 0) return `${name} (available: ${stockRow.available_quantity})`;
+  return isBeforeStockCount(stockRow.stock_counted_at, invoiceDate)
+    ? `${name} - won't change stock`
+    : `${name} - out of stock`;
+};
+
+/** Shown on a line that would now take an out-of-stock item below 0. */
+export const OUT_OF_STOCK_ON_DATE = "Out of stock on this date";
+
 export const todayForInput = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: BUSINESS_TIME_ZONE,
@@ -389,6 +420,9 @@ export const TransactionTypeMap = {
   loan_received: "Loan Received",
   other_income: "Other Income",
   purchase_payment: "Purchase Payment",
+  // Paid on a service invoice (services app); recorded from its payments
+  // dialog only, so it is in no create group below.
+  service_purchase_payment: "Service Invoice Payment",
   sales_return_refund: "Sales Return Refund",
   expense: "Expense",
   salary_payment: "Salary Payment",
@@ -559,6 +593,8 @@ export const CostEntryTypeMap = {
   edit: { label: "Cost edited", color: "bg-yellow-100 text-yellow-800" },
   // A deleted invoice or return whose stock was left as it was.
   adjustment: { label: "Stock adjusted", color: "bg-red-100 text-red-700" },
+  // A service invoice line's cost added to the whole row (Services plan, P2).
+  service: { label: "Cost added", color: "bg-teal-100 text-teal-700" },
 };
 
 export const formatAccountOption = (account) => {
@@ -1343,6 +1379,7 @@ export const personRolesLabel = (roles) => {
   const parts = [
     ["customer", "Customer"],
     ["supplier", "Supplier"],
+    ["worker", "Worker"],
   ]
     .filter(([key]) => roles?.[key])
     .map(([key, label]) => (roles[key].is_active ? label : `${label} (inactive)`));

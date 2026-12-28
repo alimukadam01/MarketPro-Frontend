@@ -42,7 +42,13 @@ export default {
 	// Transfer details dialog (Transfers): S.no, Product, Quantity, Unit. Kept
 	// in step with COLS_CONFIG in src/components/inventory/transfer-detail-dialog.tsx.
 	"grid-cols-[48px_minmax(0,1fr)_96px_80px]",
+	// Worker rates (Update Job): S.no, Worker, Rate, From (the delete
+	// icon sits outside the row). Kept in step with RATE_COLS in src/pages/JobForm.tsx.
+	"grid-cols-[48px_minmax(0,1fr)_128px_160px]",
 	"grid-cols-[48px_1fr_1fr_1fr_1fr_512px]",
+	// Service invoices listing: S.no and nine columns. Kept in step with
+	// COLS_CONFIG in src/pages/ServiceInvoices.tsx.
+	"grid-cols-[48px_1fr_1fr_1fr_1fr_1fr_1fr_1fr_1fr_1fr]",
     "border-2",
     "border-2",
     "border-border",

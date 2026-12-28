@@ -51,6 +51,9 @@ const ROLE_TABS = [
   { key: "", label: "All" },
   { key: "customer", label: "Customers" },
   { key: "supplier", label: "Suppliers" },
+  // Who does jobs for the business (Services plan, P6, P13): under People,
+  // for every business.
+  { key: "worker", label: "Workers" },
 ];
 
 // The standard filter panel (CustomFilter): the side a balance is on, and,
@@ -165,7 +168,8 @@ const People = () => {
       total: rows.length,
       customers: rows.filter((r) => has(r, "customer")).length,
       suppliers: rows.filter((r) => has(r, "supplier")).length,
-      neither: rows.filter((r) => !has(r, "customer") && !has(r, "supplier")).length,
+      workers: rows.filter((r) => has(r, "worker")).length,
+      neither: rows.filter((r) => !has(r, "customer") && !has(r, "supplier") && !has(r, "worker")).length,
       receivable: rows.reduce((sum, r) => sum + (r.receivable || 0), 0),
       payable: rows.reduce((sum, r) => sum + (r.payable || 0), 0),
       both: rows.filter((r) => r.receivable > 0 && r.payable > 0).length,
@@ -173,7 +177,8 @@ const People = () => {
   }, [everyone]);
 
   const tabCount = (key) =>
-    key === "" ? metrics.total : key === "customer" ? metrics.customers : metrics.suppliers;
+    key === "" ? metrics.total : key === "customer" ? metrics.customers
+      : key === "worker" ? metrics.workers : metrics.suppliers;
 
   const selectedPerson =
     selectedRows.length === 1 ? (people || []).find((p) => p.id === selectedRows[0]) : null;
@@ -238,7 +243,7 @@ const People = () => {
             <MetricCard
               title="Total People"
               value={metrics.total}
-              hint={`${metrics.customers} customers · ${metrics.suppliers} suppliers · ${metrics.neither} with neither`}
+              hint={`${metrics.customers} customers · ${metrics.suppliers} suppliers · ${metrics.workers} workers · ${metrics.neither} with none`}
               loading={everyoneLoading}
               error={!everyoneLoading && everyone == null}
             />

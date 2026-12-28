@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Combobox, type ComboboxCreateAction, type ComboboxOption } from "@/components/ui/combobox";
 import { useAuth } from "../../../services/AuthProvider";
 import { workLookup } from "../../../services/api";
+import { isBeforeStockCount } from "../../../services/utils";
 
 export interface LookupItem {
   id: number | string;
@@ -53,6 +54,15 @@ interface LookupComboboxProps {
    * or counts it on request (plans/stock-count-fixes.md 7).
    */
   requireCountedStock?: boolean;
+  /**
+   * A sales bill's date. With markOutOfStock, an item that has run out can be
+   * picked only when the bill is dated before the day of its stock count, as
+   * on the sales screens (register BD1-BD5): labelled "won't change stock",
+   * else "out of stock" and greyed.
+   */
+  saleDate?: string;
+  /** The loaded list, for a page that checks its lines against it. */
+  onItemsLoaded?: (items: LookupItem[]) => void;
 }
 
 /** Why an invoice page can't take an item, as the server says it. */
@@ -91,6 +101,8 @@ export function LookupCombobox({
   onExtend,
   markOutOfStock = false,
   requireCountedStock = false,
+  saleDate,
+  onItemsLoaded,
 }: LookupComboboxProps) {
   const { token } = useAuth();
   const [items, setItems] = useState<LookupItem[]>([]);
@@ -105,7 +117,10 @@ export function LookupCombobox({
     const fetchItems = async () => {
       try {
         const found = await workLookup(token, kind, "", markOutOfStock, true, requireCountedStock);
-        if (current) setItems(found || []);
+        if (current) {
+          setItems(found || []);
+          onItemsLoaded?.(found || []);
+        }
       } catch (error) {
         console.log(`Error loading ${kind}:`, error);
       } finally {
@@ -133,15 +148,21 @@ export function LookupCombobox({
   const options: ComboboxOption[] = useMemo(() => {
     const list = items.map((item) => {
       const blocked = NOT_PICKABLE[String(item.stock_row ?? "")];
+      // Run out, on a dated sales bill: only before its count (BD5).
+      const ranOut = item.in_stock === false;
+      const beforeCount = saleDate !== undefined && isBeforeStockCount(item.counted_at as string, saleDate);
+      const outOfStock = ranOut && saleDate !== undefined && !beforeCount;
       return optionFor(
         String(item.id),
         blocked ? `${item.label} - ${blocked}`
-          : item.in_stock === false ? `${item.label} - out of stock` : item.label,
+          : !ranOut ? item.label
+          : beforeCount ? `${item.label} - won't change stock`
+          : `${item.label} - out of stock`,
         // A SKU or a product code, and a variant's bare names, so a search
         // finds what the label does not spell out.
         [...((item.keywords as string[] | undefined) ?? []), item.name, item.product_name]
           .filter(Boolean).map(String),
-        !!blocked,
+        !!blocked || outOfStock,
       );
     });
     const key = value === null || value === undefined ? "" : String(value);
@@ -149,7 +170,7 @@ export function LookupCombobox({
       list.unshift(optionFor(key, selectedLabel));
     }
     return list;
-  }, [items, value, selectedLabel]);
+  }, [items, value, selectedLabel, saleDate]);
 
   const typed = query.trim();
   const createAction: ComboboxCreateAction | null = useMemo(() => {

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { useNavigate } from 'react-router-dom'
 import { toast } from "sonner"
 import { getBusinessConfig, setUnauthorizedHandler } from './api'
-import { isTokenExpired } from './utils'
+import { formatConfig, isTokenExpired } from './utils'
 
 // Create the context
 const AuthContext = createContext();
@@ -82,6 +82,26 @@ export const AuthProvider = ({ children }) => {
       endExpiredSession()
     }
   }, [token, endExpiredSession])
+
+  // A config saved at a login before Services existed has no services key,
+  // so Services would show as switched on. Fetch the business's config
+  // once to fill it in.
+  useEffect(() => {
+    const businessId = localStorage.getItem("mp-business-id")
+    if (!token || isTokenExpired(token) || !config || "services" in config || !businessId) return
+    const refresh = async () => {
+      try {
+        const res = await getBusinessConfig(token, businessId)
+        if (!res) return
+        const fresh = formatConfig(res, user?.role)
+        localStorage.setItem("mp-access-config", JSON.stringify(fresh))
+        setConfig(fresh)
+      } catch (error) {
+        console.log("Error refreshing business config:", error)
+      }
+    }
+    refresh()
+  }, [token, config, user])
 
   // Login: store token, user, and access config
   // businessName is cached because invoice numbers are built from its

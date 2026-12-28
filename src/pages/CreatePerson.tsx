@@ -33,7 +33,7 @@ const CreatePerson = () => {
   const { register, handleSubmit, control, watch } = useForm({
     defaultValues: {
       name: "", phone: "", email: "", city: "", business_name: "", address: "", notes: "",
-      customer: false, supplier: false,
+      customer: false, supplier: false, worker: false,
       receivable_amount: "", receivable_date: todayForInput(),
       payable_amount: "", payable_date: todayForInput(),
     },
@@ -85,7 +85,7 @@ const CreatePerson = () => {
       business_name: data.business_name || null,
       address: data.address || null,
       notes: data.notes || null,
-      roles: [data.customer && "customer", data.supplier && "supplier"].filter(Boolean),
+      roles: [data.customer && "customer", data.supplier && "supplier", data.worker && "worker"].filter(Boolean),
       // The person's, one per side, whatever roles they hold.
       opening_balances: {
         receivable: opening(data.receivable_amount, data.receivable_date),
@@ -209,17 +209,16 @@ const CreatePerson = () => {
                   <Textarea id="notes" rows={2} {...register("notes")} />
                 </div>
 
-                {/* The two buttons together span one field's width, the same as
-                    a field in the right column. */}
+                {/* The three buttons together span the form's width. */}
                 <div className="flex gap-6 mb-6">
                   <div className="flex-1 space-y-1">
                     <Label>Roles</Label>
-                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Roles">
+                    <div className="grid grid-cols-3 gap-2" role="group" aria-label="Roles">
                       {roleButton("customer", "Customer", "Sales invoices and projects (Receivable)")}
                       {roleButton("supplier", "Supplier", "Purchase invoices and quotations (Payable)")}
+                      {roleButton("worker", "Worker", "Service invoices for jobs done (Payable)")}
                     </div>
                   </div>
-                  <div className="flex-1" />
                 </div>
               </div>
 

@@ -107,6 +107,7 @@ const transaction_type_options = [
     { value: "loan_received", label: "Loan Received" },
     { value: "other_income", label: "Other Income" },
     { value: "purchase_payment", label: "Purchase Payment" },
+    { value: "service_purchase_payment", label: "Service Invoice Payment" },
     { value: "payment_made", label: "Payment Made" },
     { value: "sales_return_refund", label: "Sales Return Refund" },
     { value: "expense", label: "Expense" },
