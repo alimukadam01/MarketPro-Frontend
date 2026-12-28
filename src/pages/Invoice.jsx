@@ -1,7 +1,13 @@
 import { useState, useEffect } from "react";
-import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Document, Font, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { getInvoicePDFData } from "../../services/api";
 import { formatDate, formatLineDiscount, isHexColor, tintOf } from "../../services/utils"
+import {
+  RLM, termLines, URDU_FONT_FAMILY, URDU_FONT_URL, URDU_TERMS_HEADING,
+} from "@/lib/urdu-terms"
+
+// Urdu terms print as real text in Lateef (lib/urdu-terms says why that font).
+Font.register({ family: URDU_FONT_FAMILY, src: URDU_FONT_URL })
 
 /* MarketPro theme, resolved from the HSL tokens in index.css */
 const COLORS = {
@@ -187,6 +193,16 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   dueLabel: { fontFamily: "Helvetica-Bold" },
+  // How Amount Paid came in (paid_by): small rows tucked under it.
+  paidByRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingLeft: 18,
+    paddingRight: 10,
+    paddingVertical: 1,
+    fontSize: 8,
+    color: COLORS.muted,
+  },
 
   /* ---------- FOOTER ---------- */
   footer: {
@@ -231,6 +247,31 @@ const styles = StyleSheet.create({
     fontSize: 8,
     color: COLORS.muted,
   },
+  // English on the left half, Urdu on the right (owner, 2026-12-28).
+  termsColumns: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  termsHalf: {
+    width: "48%",
+  },
+  termRow: {
+    marginBottom: 2,
+  },
+  // Lateef runs small: 12pt sits beside the 8pt English.
+  urduText: {
+    fontFamily: URDU_FONT_FAMILY,
+    fontSize: 12,
+    color: COLORS.muted,
+    textAlign: "right",
+  },
+  urduHeading: {
+    fontFamily: URDU_FONT_FAMILY,
+    fontSize: 11,
+    color: COLORS.muted,
+    textAlign: "right",
+  },
 });
 
 /**
@@ -273,6 +314,8 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
   const itemCol = anyLineDiscount ? styles.colItemWithDisc : styles.colItem
 
   const paid = Number(invoice.amount_paid || 0)
+  // How it was paid (owner, 2026-12-28); absent on older print data.
+  const paidBy = Array.isArray(invoice.paid_by) ? invoice.paid_by : []
   const balance = Number(invoice.total || 0) - paid
 
   // Mirrors SalesInvoice.adjust_totals: both are worked out on sub_total -
@@ -315,6 +358,16 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
   const theme = themeFor(branding.brand_color)
   const logo = branding.show_logo !== false ? branding.logo_data : null
   const terms = (branding.terms || "").trim()
+  const urdu = (branding.terms_ur || "").trim()
+  // One row per term: English line i beside Urdu line i (blank lines skipped).
+  const englishLines = termLines(terms)
+  const urduLines = termLines(urdu)
+  const termRows = urdu
+    ? Array.from(
+        { length: Math.max(englishLines.length, urduLines.length) },
+        (_, i) => ({ english: englishLines[i] || "", urdu: urduLines[i] || "" }),
+      )
+    : []
   const contact = [business.address, business.phone].filter(Boolean).join("   ·   ")
 
   const businessDetails = (
@@ -458,6 +511,15 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
             </View>
           ) : null}
 
+          {paid > 0
+            ? paidBy.map((row, index) => (
+                <View style={styles.paidByRow} key={`${row.label}-${index}`}>
+                  <Text>{row.label}</Text>
+                  <Text>{money(row.amount)}</Text>
+                </View>
+              ))
+            : null}
+
           {balance > 0 ? (
             <View style={styles.dueRow}>
               <Text style={styles.dueLabel}>Balance Due</Text>
@@ -468,7 +530,48 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
 
         {/* Terms: once, after the totals; may run onto the next page, but the
             heading never sits alone at the bottom of one. */}
-        {terms ? (
+        {/* Terms start right under the totals and run on to the next page,
+            breaking only between terms (owner, 2026-12-28). With Urdu, each
+            term is a row: English on the left, its Urdu on the right, so the
+            two stay side by side across a page break. */}
+        {urdu ? (
+          <View style={styles.terms}>
+            {termRows.map((row, index) => {
+              const english = row.english ? (
+                <Text style={styles.termsText}>{row.english}</Text>
+              ) : null
+              const urduLine = row.urdu ? (
+                <Text style={styles.urduText}>{RLM}{row.urdu}</Text>
+              ) : null
+              const line = terms ? (
+                <View style={styles.termsColumns}>
+                  <View style={styles.termsHalf}>{english}</View>
+                  <View style={styles.termsHalf}>{urduLine}</View>
+                </View>
+              ) : urduLine
+              const urduHeading = (
+                <Text style={styles.urduHeading}>{RLM}{URDU_TERMS_HEADING}</Text>
+              )
+              // The headings never sit alone at the foot of a page: they
+              // travel with the first term.
+              return (
+                <View key={index} style={styles.termRow} wrap={false}>
+                  {index === 0 ? (
+                    terms ? (
+                      <View style={styles.termsColumns}>
+                        <View style={styles.termsHalf}>
+                          <Text style={styles.label}>TERMS & CONDITIONS</Text>
+                        </View>
+                        <View style={styles.termsHalf}>{urduHeading}</View>
+                      </View>
+                    ) : urduHeading
+                  ) : null}
+                  {line}
+                </View>
+              )
+            })}
+          </View>
+        ) : terms ? (
           <View style={styles.terms}>
             <Text style={styles.label} minPresenceAhead={24}>TERMS & CONDITIONS</Text>
             <Text style={styles.termsText}>{terms}</Text>

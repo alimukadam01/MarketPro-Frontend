@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
-import { ArrowLeft, Check, ImageOff, Trash2, Upload } from "lucide-react"
+import { ArrowLeft, Check, Trash2, Upload } from "lucide-react"
 import { usePDF } from "@react-pdf/renderer"
 
 import { Sidebar } from "@/components/layout/Sidebar"
 import { Header } from "@/components/layout/Header"
 import DynamicBreadCrumb from "@/components/layout/DynamicBreadCrumb"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PdfPagePreview, ZoomControls } from "@/components/ui/pdf-page-preview"
 import { Spinner } from "@/components/ui/spinner"
 import { SubmitButton } from "@/components/ui/submit-button"
 import { Switch } from "@/components/ui/switch"
@@ -48,6 +50,7 @@ interface SettingsResponse {
   brand_color?: string
   show_logo?: boolean
   logo_data?: string | null
+  logo_name?: string
   can_edit?: boolean
 }
 
@@ -80,19 +83,23 @@ const sampleInvoice = (form: SettingsForm, day: string) => ({
   extra_charges_total: 300,
   total: 5800,
   amount_paid: 2000,
+  paid_by: [{ label: "Cash", amount: 2000 }],
 })
 
 /**
  * Business settings (plans/invoice-personalization.md): the business's details,
  * how its invoice looks, and its terms schedule, with a live preview.
- * Owners always; employees with Business settings: view (and edit to change).
+ * Owner only (decision 10): employees and data-entry users are sent away.
  * Nothing here changes an invoice's data or figures.
  */
 export default function BusinessSettings() {
   const navigate = useNavigate()
-  const { token, setBusinessName } = useAuth()
+  const { token, user, setBusinessName } = useAuth()
+  // Owner only (2026-12-28): anyone else goes back to the dashboard, like /employees.
+  const isOwner = user?.role === "admin"
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  // The Sidebar starts collapsed and reports only on toggle, so start in step with it.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -100,11 +107,13 @@ export default function BusinessSettings() {
   const [form, setForm] = useState<SettingsForm>(emptyForm)
   const [saved, setSaved] = useState<SettingsForm>(emptyForm)
   const [savedLogo, setSavedLogo] = useState<string | null>(null)   // data: URI from the server
+  const [savedLogoName, setSavedLogoName] = useState("")
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const [removeLogo, setRemoveLogo] = useState(false)
   const [terms, setTerms] = useState<TermsVersion[]>([])
-  const [previewDay, setPreviewDay] = useState(todayForInput())
+  const [logoOpen, setLogoOpen] = useState(false)   // the logo, opened from its file name
+  const [zoom, setZoom] = useState(1)   // preview zoom; 1 = whole page fits
   const fileInput = useRef<HTMLInputElement>(null)
 
   const loadSettings = useCallback(async () => {
@@ -120,6 +129,7 @@ export default function BusinessSettings() {
       setForm(next)
       setSaved(next)
       setSavedLogo(result.data.logo_data || null)
+      setSavedLogoName(result.data.logo_name || "")
       setCanEdit(!!result.data.can_edit)
       setLogoFile(null)
       setLogoPreview(null)
@@ -142,19 +152,25 @@ export default function BusinessSettings() {
   }, [token])
 
   useEffect(() => {
+    if (user && !isOwner) navigate("/", { replace: true })
+  }, [user, isOwner, navigate])
+
+  useEffect(() => {
+    if (!isOwner) return
     const load = async () => {
       setLoading(true)
       await Promise.all([loadSettings(), loadTerms()])
       setLoading(false)
     }
     load()
-  }, [loadSettings, loadTerms])
+  }, [isOwner, loadSettings, loadTerms])
 
   const set = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }))
 
   const colorOk = isHexColor(form.brand_color) && contrastRatio(form.brand_color) >= MIN_INVOICE_CONTRAST
   const currentLogo = removeLogo ? null : (logoPreview || savedLogo)
+  const logoName = (logoFile ? logoFile.name : savedLogoName) || "Logo"
   const dirty = JSON.stringify(form) !== JSON.stringify(saved) || !!logoFile || removeLogo
 
   /* ---------- logo ---------- */
@@ -217,6 +233,7 @@ export default function BusinessSettings() {
       setForm(next)
       setSaved(next)
       setSavedLogo(result.data.logo_data || null)
+      setSavedLogoName(result.data.logo_name || "")
       setLogoFile(null)
       setLogoPreview(null)
       setRemoveLogo(false)
@@ -231,6 +248,9 @@ export default function BusinessSettings() {
   }
 
   /* ---------- live preview ---------- */
+  // The preview shows the terms in use today; each version's own date is set
+  // when it is added (Applies from).
+  const previewDay = todayForInput()
   const previewTerms = termsOn(terms, previewDay)
   const previewDoc = useMemo(() => (
     <Invoice invoice={{
@@ -240,6 +260,7 @@ export default function BusinessSettings() {
         show_logo: form.show_logo,
         logo_data: currentLogo,
         terms: previewTerms?.text || "",
+        terms_ur: previewTerms?.text_ur || "",
       },
     }} />
   ), [form, previewDay, colorOk, currentLogo, previewTerms])
@@ -285,7 +306,9 @@ export default function BusinessSettings() {
           ) : (
             <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div className="space-y-6">
-                <fieldset disabled={!canEdit} className="space-y-6">
+                {/* Only the saved fields lock for a view-only employee; the terms list
+                    handles that itself and the preview date stays usable. */}
+                <div className="space-y-6">
                   {/* Business details */}
                   <Card>
                     <CardHeader>
@@ -293,20 +316,21 @@ export default function BusinessSettings() {
                       <CardDescription>Printed at the top and foot of every invoice.</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
+                      <fieldset disabled={!canEdit} className="space-y-4">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="space-y-1.5">
-                          <Label htmlFor="bs-name">Business name</Label>
+                          <Label className="text-base" htmlFor="bs-name">Business name</Label>
                           <Input id="bs-name" value={form.name} maxLength={256}
                             onChange={(e) => set("name", e.target.value)} />
                         </div>
                         <div className="space-y-1.5">
-                          <Label htmlFor="bs-phone">Phone</Label>
+                          <Label className="text-base" htmlFor="bs-phone">Phone</Label>
                           <Input id="bs-phone" value={form.phone} maxLength={256}
                             onChange={(e) => set("phone", e.target.value)} />
                         </div>
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="bs-address">Address</Label>
+                        <Label className="text-base" htmlFor="bs-address">Address</Label>
                         <Textarea id="bs-address" rows={2} value={form.address}
                           onChange={(e) => set("address", e.target.value)} />
                       </div>
@@ -317,29 +341,65 @@ export default function BusinessSettings() {
                         </p>
                       ) : null}
 
+                      </fieldset>
+
+                      {/* Outside the locked group, so a view-only employee can still open the
+                          logo; its change buttons lock one by one. */}
                       <div className="space-y-1.5">
-                        <Label>Logo</Label>
-                        <div className="flex items-center gap-4">
-                          <div className="flex h-16 w-40 items-center justify-center rounded-md border bg-muted/40">
-                            {currentLogo
-                              ? <img src={currentLogo} alt="Logo" className="max-h-14 max-w-36 object-contain" />
-                              : <ImageOff className="h-5 w-5 text-muted-foreground" />}
-                          </div>
-                          <div className="flex flex-col gap-2">
-                            <input ref={fileInput} type="file" accept="image/png,image/jpeg" className="hidden"
-                              onChange={(e) => chooseLogo(e.target.files?.[0])} />
-                            <Button type="button" variant="outline" size="sm"
-                              onClick={() => fileInput.current?.click()}>
-                              <Upload className="h-4 w-4" /> {currentLogo ? "Replace" : "Upload"}
+                        <Label className="text-base">Logo</Label>
+                        {/* The logo itself shows in the preview; here only its file name. */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input ref={fileInput} type="file" accept="image/png,image/jpeg" className="hidden"
+                            onChange={(e) => chooseLogo(e.target.files?.[0])} />
+                          {currentLogo ? (
+                            <button type="button" onClick={() => setLogoOpen(true)}
+                              title="Open the logo"
+                              className="inline-flex h-7 min-w-0 max-w-[16rem] items-center rounded-full border border-border px-3 text-xs hover:bg-muted">
+                              <span className="truncate"><span className="font-medium text-primary">{logoName}</span> added</span>
+                            </button>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">No logo</span>
+                          )}
+                          <Button type="button" variant="outline" size="sm" disabled={!canEdit}
+                            className="h-7 gap-1 px-3 text-xs"
+                            onClick={() => fileInput.current?.click()}>
+                            <Upload className="h-3.5 w-3.5" /> {currentLogo ? "Replace" : "Upload"}
+                          </Button>
+                          {currentLogo ? (
+                            <Button type="button" variant="outline" size="sm" disabled={!canEdit}
+                              className="h-7 gap-1 px-3 text-xs"
+                              onClick={dropLogo}>
+                              <Trash2 className="h-3.5 w-3.5" /> Remove
                             </Button>
-                            {currentLogo ? (
-                              <Button type="button" variant="ghost" size="sm" onClick={dropLogo}>
-                                <Trash2 className="h-4 w-4" /> Remove
-                              </Button>
-                            ) : null}
-                          </div>
+                          ) : null}
                         </div>
                         <p className="text-xs text-muted-foreground">PNG or JPEG, up to 2 MB.</p>
+                        <Dialog open={logoOpen && !!currentLogo} onOpenChange={setLogoOpen}>
+                          <DialogContent className="sm:max-w-lg">
+                            <DialogHeader>
+                              <DialogTitle className="truncate pr-6">{logoName}</DialogTitle>
+                              <DialogDescription>
+                                {logoFile || removeLogo ? "Not saved yet." : "The logo saved for this business."}
+                              </DialogDescription>
+                            </DialogHeader>
+                            {currentLogo ? (
+                              <div className="flex justify-center rounded-md border bg-white p-4">
+                                <img src={currentLogo} alt={logoName} className="max-h-80 max-w-full object-contain" />
+                              </div>
+                            ) : null}
+                          </DialogContent>
+                        </Dialog>
+                      </div>
+
+                      {/* Terms schedule: each version saves on its own */}
+                      <div className="space-y-2 border-t pt-5">
+                        <Label className="text-base">Terms and conditions</Label>
+                        <p className="text-xs text-muted-foreground">
+                          Each version applies to invoices dated from its date until the next version
+                          starts.
+                        </p>
+                        <TermsSchedule token={token} versions={terms} canEdit={canEdit}
+                          onChanged={loadTerms} />
                       </div>
                     </CardContent>
                   </Card>
@@ -353,9 +413,10 @@ export default function BusinessSettings() {
                         included. Only the terms follow each invoice's date.
                       </CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-5">
+                    <CardContent>
+                      <fieldset disabled={!canEdit} className="space-y-5">
                       <div className="space-y-2">
-                        <Label>Colour</Label>
+                        <Label className="text-base">Colour</Label>
                         <div className="flex flex-wrap items-center gap-2">
                           {INVOICE_COLOR_PRESETS.map((preset) => {
                             const active = form.brand_color.toUpperCase() === preset.value
@@ -388,26 +449,16 @@ export default function BusinessSettings() {
 
                       <div className="flex items-center justify-between">
                         <div>
-                          <Label htmlFor="bs-show-logo">Show logo on invoices</Label>
+                          <Label className="text-base" htmlFor="bs-show-logo">Show logo on invoices</Label>
                           <p className="text-xs text-muted-foreground">Off, the header looks as it does today.</p>
                         </div>
                         <Switch id="bs-show-logo" checked={form.show_logo}
                           onCheckedChange={(value) => set("show_logo", value)} />
                       </div>
-
-                      {/* Terms schedule: each version saves on its own */}
-                      <div className="space-y-2 border-t pt-5">
-                        <Label>Terms and conditions</Label>
-                        <p className="text-xs text-muted-foreground">
-                          Each version applies to invoices dated from its date until the next version
-                          starts. Terms save on their own; Save settings is not needed for them.
-                        </p>
-                        <TermsSchedule token={token} versions={terms} canEdit={canEdit}
-                          onChanged={loadTerms} />
-                      </div>
+                      </fieldset>
                     </CardContent>
                   </Card>
-                </fieldset>
+                </div>
 
                 {canEdit ? (
                   <div className="flex justify-end gap-2">
@@ -424,30 +475,23 @@ export default function BusinessSettings() {
               </div>
 
               {/* Preview */}
-              <div className="xl:sticky xl:top-6 self-start space-y-3">
-                <div className="flex items-end justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold">Preview</h2>
-                    <p className="text-xs text-muted-foreground">
-                      A sample invoice with your settings{dirty ? ", including unsaved changes" : ""}.
-                    </p>
+              <Card className="self-start xl:sticky xl:top-6">
+                <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+                  <div className="space-y-1.5">
+                    <CardTitle>Preview</CardTitle>
+                    <CardDescription>
+                      A sample invoice with your settings{dirty ? ", including unsaved changes" : ""},
+                      with today's terms.
+                    </CardDescription>
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="bs-preview-day" className="text-xs">Invoice date (for the terms)</Label>
-                    <Input id="bs-preview-day" type="date" className="w-44" value={previewDay}
-                      onChange={(e) => setPreviewDay(e.target.value || todayForInput())} />
-                  </div>
-                </div>
-                <div className="relative aspect-[1/1.414] w-full overflow-hidden rounded-lg border bg-muted/30">
-                  {pdfInstance.url ? (
-                    <iframe title="Invoice preview" src={`${pdfInstance.url}#toolbar=0&navpanes=0`}
-                      className="h-full w-full" />
-                  ) : null}
-                  {pdfInstance.loading || !pdfInstance.url ? (
-                    <div className="absolute inset-0 flex items-center justify-center"><Spinner /></div>
-                  ) : null}
-                </div>
-              </div>
+                  <ZoomControls zoom={zoom} onZoom={setZoom} />
+                </CardHeader>
+                <CardContent>
+                  {/* Sized to the screen, so a whole page shows without scrolling. */}
+                  <PdfPagePreview blob={pdfInstance.blob} busy={pdfInstance.loading}
+                    zoom={zoom} className="h-[calc(100vh-22rem)] min-h-[20rem]" />
+                </CardContent>
+              </Card>
             </div>
           )}
         </main>

@@ -6,9 +6,9 @@ import { useAuth } from '../../../services/AuthProvider'
 
 export function Header() {
 
-  const { user, businessName, getPermissions } = useAuth()
-  // Owners always; employees with Business settings: view.
-  const canOpenSettings = user?.role === "admin" || !!getPermissions("business_settings")?.view
+  const { user, businessName } = useAuth()
+  // Business settings is the owner's alone; an employee sees only the name.
+  const canOpenSettings = user?.role === "admin"
 
   return (
     <header className="bg-card border-b border-border p-4">
@@ -16,8 +16,8 @@ export function Header() {
           centre of the header whatever the user's name takes up. */}
       <div className="grid grid-cols-[1fr_minmax(0,36rem)_1fr] items-center gap-4">
         {/* The business being worked in, and its settings. */}
-        {/* One pill, border only: the name, then the gear. */}
-        <div className="flex min-w-0 max-w-full items-center gap-1 justify-self-start rounded-full border border-border py-1 pl-4 pr-1.5">
+        {/* One pill, border only: the name, then (owner only) the gear. */}
+        <div className={`flex min-w-0 max-w-full items-center gap-1 justify-self-start rounded-full border border-border pl-4 ${canOpenSettings ? "py-1 pr-1.5" : "py-1.5 pr-4"}`}>
           <span className="truncate text-sm font-semibold" title={businessName}>{businessName}</span>
           {canOpenSettings ? (
             <Link

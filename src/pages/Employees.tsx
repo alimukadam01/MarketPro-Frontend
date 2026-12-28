@@ -54,10 +54,7 @@ const ALL_MODULES = [
   { key: "targets",        label: "Targets" },
   // Jobs, worker rates and service invoices (Services plan, Phase I).
   { key: "services",       label: "Services" },
-  // The Business settings page (details, invoice look, terms): there is
-  // nothing to create or delete there, so only view and edit can be ticked.
-  { key: "business_settings", label: "Business settings", actions: ["view", "edit"] },
-] as { key: string; label: string; actions?: readonly string[] }[]
+]
 
 const cols = [
   { key: "id", label: "ID" },
@@ -89,10 +86,6 @@ const cols = [
 
 const ACTIONS = ["view", "create", "edit", "delete"] as const
 type Action = typeof ACTIONS[number]
-
-/** The actions a module can be given (all four unless the module says less). */
-const actionsOf = (moduleKey: string): readonly string[] =>
-  ALL_MODULES.find((m) => m.key === moduleKey)?.actions ?? ACTIONS
 
 const emptyPermissions = () =>
   Object.fromEntries(
@@ -241,14 +234,11 @@ const Employees = () => {
   }
 
   const toggleAllActions = (moduleKey: string, value: boolean) => {
-    const allowed = actionsOf(moduleKey)
     setForm((prev) => ({
       ...prev,
       permissions: {
         ...prev.permissions,
-        [moduleKey]: Object.fromEntries(
-          ACTIONS.map((a) => [a, value && allowed.includes(a)])
-        ) as Record<Action, boolean>,
+        [moduleKey]: { view: value, create: value, edit: value, delete: value },
       },
     }))
   }
@@ -495,14 +485,11 @@ const Employees = () => {
                   <tbody>
                     {ALL_MODULES.map(({ key, label }) => {
                       const modPerms = form.permissions[key] ?? {}
-                      const allowed = actionsOf(key)
-                      const allOn = allowed.every((a) => modPerms[a])
+                      const allOn = ACTIONS.every((a) => modPerms[a])
                       return (
                         <tr key={key} className="border-t">
                           <td className="px-4 py-2 font-medium">{label}</td>
-                          {ACTIONS.map((action) => !allowed.includes(action) ? (
-                            <td key={action} className="px-4 py-2 text-center text-muted-foreground">—</td>
-                          ) : (
+                          {ACTIONS.map((action) => (
                             <td key={action} className="px-4 py-2 text-center">
                               <input
                                 type="checkbox"

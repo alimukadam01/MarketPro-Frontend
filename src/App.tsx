@@ -188,8 +188,8 @@ const App = () => {
           {/* Employees — admin only (ProtectedRoute token check; page itself guards role) */}
           <Route path="/employees" element={<ProtectedRoute module="employees" action="create"><Employees /></ProtectedRoute>} />
 
-          {/* Business settings: owners, and employees with business_settings.view (edit to change) */}
-          <Route path="/settings/business" element={<ProtectedRoute module="business_settings"><BusinessSettings /></ProtectedRoute>} />
+          {/* Business settings — owner only (ProtectedRoute token check; page itself guards role) */}
+          <Route path="/settings/business" element={<ProtectedRoute><BusinessSettings /></ProtectedRoute>} />
           {/* The breadcrumb links "settings" to /settings */}
           <Route path="/settings" element={<Navigate to="/settings/business" replace />} />
 

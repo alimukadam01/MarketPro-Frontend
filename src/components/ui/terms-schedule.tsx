@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Edit, Plus, Trash2 } from "lucide-react"
 
@@ -20,13 +20,21 @@ import {
   createInvoiceTerms, deleteInvoiceTerms, getTermsImpact, updateInvoiceTerms,
 } from "../../../services/api"
 import { formatDate, todayForInput } from "../../../services/utils"
+import { loadUrduFont, URDU_FONT_FAMILY } from "@/lib/urdu-terms"
+
+/** Urdu text boxes and lines: right to left, in the font the invoice prints. */
+const URDU_STYLE = { fontFamily: `"${URDU_FONT_FAMILY}", serif` }
+// One fixed size for both boxes: rows alone made the Urdu one taller (Urdu
+// lines are taller). Long text scrolls inside.
+const TERMS_BOX = "h-60 resize-none"
 
 /** One version of the terms, as /business-settings/terms/ sends it. */
 export interface TermsVersion {
   id: number
   applies_from: string        // YYYY-MM-DD
   end: string | null          // the day before the next version; null = onward
-  text: string
+  text: string                // English
+  text_ur: string             // Urdu (owner, 2026-12-28)
   created_by?: string | null
   updated_by?: string | null
 }
@@ -102,15 +110,22 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
   const [formOpen, setFormOpen] = useState(false)
   const [appliesFrom, setAppliesFrom] = useState(today)
   const [text, setText] = useState("")
+  const [textUr, setTextUr] = useState("")
   const [impact, setImpact] = useState<Impact | null>(null)   // set = confirm step
   const [pending, setPending] = useState(false)
   const [deleting, setDeleting] = useState<TermsVersion | null>(null)
   const [deleteImpact, setDeleteImpact] = useState<Impact | null>(null)
 
+  // So the Urdu box and list show Lateef, the font the invoice prints.
+  useEffect(() => {
+    loadUrduFont().catch((error) => console.log("Error loading the Urdu font:", error))
+  }, [])
+
   const openForm = (version: TermsVersion | null) => {
     setEditing(version)
     setAppliesFrom(version ? version.applies_from : today)
     setText(version ? version.text : "")
+    setTextUr(version ? version.text_ur || "" : "")
     setImpact(null)
     setFormOpen(true)
   }
@@ -121,7 +136,7 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
       toast.error("Pick the date these terms apply from.")
       return
     }
-    if (text.length > MAX_TERMS_LENGTH) {
+    if (text.length > MAX_TERMS_LENGTH || textUr.length > MAX_TERMS_LENGTH) {
       toast.error(`Terms can be at most ${MAX_TERMS_LENGTH.toLocaleString()} characters.`)
       return
     }
@@ -150,7 +165,7 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
   const save = async () => {
     setPending(true)
     try {
-      const body = { applies_from: appliesFrom, text }
+      const body = { applies_from: appliesFrom, text, text_ur: textUr }
       const result = editing
         ? await updateInvoiceTerms(token, editing.id, body)
         : await createInvoiceTerms(token, body)
@@ -226,9 +241,18 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
                   </p>
                   <Badge variant={tag.variant} className="mt-1">{tag.label}</Badge>
                 </div>
-                <p className="flex-1 min-w-0 text-sm text-muted-foreground break-words">
-                  {version.text ? firstLine(version.text) : <em>No terms printed from this date</em>}
-                </p>
+                <div className="flex-1 min-w-0 space-y-1 text-sm text-muted-foreground break-words">
+                  {version.text || version.text_ur ? (
+                    <>
+                      {version.text ? <p>{firstLine(version.text)}</p> : null}
+                      {version.text_ur ? (
+                        <p dir="rtl" lang="ur" className="text-base leading-relaxed" style={URDU_STYLE}>
+                          {firstLine(version.text_ur)}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : <em>No terms printed from this date</em>}
+                </div>
                 {canEdit ? (
                   <div className="flex shrink-0 gap-1">
                     <Button variant="ghost" size="icon" title="Edit" onClick={() => openForm(version)}>
@@ -253,7 +277,7 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
 
       {/* Add / edit, then confirm what it reaches */}
       <Dialog open={formOpen} onOpenChange={(open) => !pending && setFormOpen(open)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit terms" : "Add terms"}</DialogTitle>
             <DialogDescription>
@@ -282,14 +306,30 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
                 <Input id="terms-from" type="date" className="w-48" value={appliesFrom}
                   onChange={(e) => setAppliesFrom(e.target.value)} />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="terms-text">Terms and conditions</Label>
-                <Textarea id="terms-text" rows={8} value={text} maxLength={MAX_TERMS_LENGTH}
-                  placeholder="Leave empty to stop printing terms from this date."
-                  onChange={(e) => setText(e.target.value)} />
-                <p className="text-xs text-muted-foreground text-right">
-                  {text.length.toLocaleString()} / {MAX_TERMS_LENGTH.toLocaleString()}
-                </p>
+              <p className="text-xs text-muted-foreground">
+                The invoice prints English on the left half and Urdu on the right. Fill in one
+                and it takes the full width; leave both empty to stop printing terms from this date.
+              </p>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="terms-text">Terms (English)</Label>
+                  <Textarea id="terms-text" value={text} maxLength={MAX_TERMS_LENGTH}
+                    className={TERMS_BOX} placeholder="Write the terms in English."
+                    onChange={(e) => setText(e.target.value)} />
+                  <p className="text-xs text-muted-foreground text-right">
+                    {text.length.toLocaleString()} / {MAX_TERMS_LENGTH.toLocaleString()}
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="terms-text-ur">Terms (Urdu)</Label>
+                  <Textarea id="terms-text-ur" value={textUr} maxLength={MAX_TERMS_LENGTH}
+                    dir="rtl" lang="ur" className={`${TERMS_BOX} text-lg leading-relaxed`} style={URDU_STYLE}
+                    placeholder="اردو میں شرائط لکھیں"
+                    onChange={(e) => setTextUr(e.target.value)} />
+                  <p className="text-xs text-muted-foreground text-right">
+                    {textUr.length.toLocaleString()} / {MAX_TERMS_LENGTH.toLocaleString()}
+                  </p>
+                </div>
               </div>
             </div>
           )}

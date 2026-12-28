@@ -57,6 +57,8 @@ export const useInvoiceActions = ({
   const { token } = useAuth();
   const [captureFor, setCaptureFor] = useState(null);
   const [busy, setBusy] = useState(null);
+  // App or WhatsApp Web, asked once the PDF is ready.
+  const [sendChoice, setSendChoice] = useState(null);
 
   const loadInvoice = async (invoiceId, knownPdfData) => {
     // The Sales list does not hold the customer — transformSalesInvoice drops
@@ -77,27 +79,68 @@ export const useInvoiceActions = ({
     const fileName = fileNameFor(pdfData, invoiceId);
     const file = new File([blob], fileName, { type: "application/pdf" });
 
-    // The share sheet is the only route that carries the PDF into WhatsApp;
-    // a wa.me link can only ever take text.
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    // WhatsApp Web's own link: wa.me would stop on a page asking app or web.
+    const webUrl = `https://web.whatsapp.com/send?phone=${encodeURIComponent(
+      whatsapp.phone || "",
+    )}&text=${encodeURIComponent(whatsapp.message || "")}`;
+
+    // Hand over the PDF and open the chat with the message ready, so the
+    // invoice is one attach away.
+    const downloadAndOpenChat = (url = whatsapp.whatsapp_url) => {
+      saveBlob(blob, fileName);
+      const chat = window.open(url, "_blank");
+      if (!chat) {
+        // Opened from a fresh click it is not blocked.
+        toast.info("Invoice downloaded — attach it in the WhatsApp chat.", {
+          duration: 20000,
+          action: {
+            label: "Open WhatsApp",
+            onClick: () => window.open(url, "_blank"),
+          },
+        });
+        return;
+      }
+      toast.info("Invoice downloaded — attach it in the WhatsApp chat.");
+    };
+
+    const share = async () => {
       try {
         await navigator.share({ files: [file], text: whatsapp.message });
       } catch (error) {
         // Dismissing the share sheet is a cancel, not a failure.
-        if (error?.name !== "AbortError") console.log(error);
+        if (error?.name === "AbortError") return;
+        // The browser lets a page open the share sheet only for a few seconds
+        // after a click. Fetching the invoice and drawing the PDF can take
+        // longer, and then share() is refused (NotAllowedError) - which used
+        // to end silently: "Preparing…" and then nothing. Ask for one more
+        // click instead; from that click the share sheet opens.
+        if (error?.name === "NotAllowedError" && navigator.userActivation?.isActive === false) {
+          toast.info("The invoice is ready.", {
+            duration: 20000,
+            action: { label: "Send on WhatsApp", onClick: () => { share(); } },
+          });
+          return;
+        }
+        // Any other refusal: the download + chat route still gets it there.
+        console.log(error);
+        downloadAndOpenChat();
       }
-      return;
-    }
+    };
 
-    // Otherwise hand over the PDF and open the chat with the message ready, so
-    // the invoice is one attach away.
-    saveBlob(blob, fileName);
-    const chat = window.open(whatsapp.whatsapp_url, "_blank");
-    if (!chat) {
-      toast.error("Allow pop-ups to open the WhatsApp chat.");
-      return;
-    }
-    toast.info("Invoice downloaded — attach it in the WhatsApp chat.");
+    // The share sheet is the only route that carries the PDF into WhatsApp;
+    // a wa.me link can only ever take text. The share sheet is the system's
+    // and can't list WhatsApp Web, so the user picks app or web first
+    // (WhatsAppChoiceDialog), and that click opens either one.
+    const canShareFile = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    setSendChoice({
+      customerName: pdfData?.customer?.name,
+      canShareFile,
+      onApp: () => {
+        if (canShareFile) share();
+        else downloadAndOpenChat();
+      },
+      onWeb: () => downloadAndOpenChat(webUrl),
+    });
   };
 
   const downloadInvoice = async (invoiceId, knownPdfData = null) => {
@@ -258,6 +301,16 @@ export const useInvoiceActions = ({
       // counter sale so the form opens blank.
       customer: captureFor?.mode === "update" ? captureFor.pdfData.customer : null,
       onSubmit: captureCustomer,
+    },
+    whatsappChoiceProps: {
+      open: !!sendChoice,
+      setOpen: (open) => {
+        if (!open) setSendChoice(null);
+      },
+      customerName: sendChoice?.customerName,
+      canShareFile: sendChoice?.canShareFile,
+      onApp: sendChoice?.onApp,
+      onWeb: sendChoice?.onWeb,
     },
   };
 };
