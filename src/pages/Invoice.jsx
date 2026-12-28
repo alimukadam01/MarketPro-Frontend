@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import { Document, Image, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { getInvoicePDFData } from "../../services/api";
-import { formatDate, formatLineDiscount } from "../../services/utils"
+import { formatDate, formatLineDiscount, isHexColor, tintOf } from "../../services/utils"
 
 /* MarketPro theme, resolved from the HSL tokens in index.css */
 const COLORS = {
@@ -13,12 +13,24 @@ const COLORS = {
   wordmark: "#9CA3AF",     // ghosted, but dark enough to actually read
 };
 
+/* The business's own colour (invoice.branding, plans/invoice-personalization.md).
+   No colour, or MarketPro's own, keeps the theme above exactly; any other gets
+   a light tint worked out from it. Only accents change: the business name, the
+   rule, the table head and the NET AMOUNT row. */
+const themeFor = (brandColor) => {
+  if (!isHexColor(brandColor) || brandColor.toUpperCase() === COLORS.primary) {
+    return { primary: COLORS.primary, soft: COLORS.primarySoft }
+  }
+  return { primary: brandColor, soft: tintOf(brandColor) }
+}
+
 const money = (amount) => `PKR ${Number(amount || 0).toLocaleString()}`;
 
 const styles = StyleSheet.create({
   page: {
     paddingTop: 40,
-    paddingBottom: 64,
+    // room for the two-line footer
+    paddingBottom: 72,
     paddingHorizontal: 40,
     fontSize: 9,
     fontFamily: "Helvetica",
@@ -189,6 +201,36 @@ const styles = StyleSheet.create({
     fontSize: 7.5,
     color: COLORS.muted,
   },
+  footerLine: {
+    marginBottom: 2,
+  },
+
+  /* ---------- BUSINESS BRANDING ---------- */
+  // With a logo the left of the header is logo + details side by side.
+  headerLeftWithLogo: {
+    width: "78%",
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  // At most 120 x 48: a logo keeps its shape, never stretched, and a narrow
+  // one takes only the width it needs.
+  logo: {
+    height: 48,
+    maxWidth: 120,
+    objectFit: "contain",
+    objectPosition: "left",
+    marginRight: 12,
+  },
+  headerDetails: {
+    flex: 1,
+  },
+  terms: {
+    marginTop: 22,
+  },
+  termsText: {
+    fontSize: 8,
+    color: COLORS.muted,
+  },
 });
 
 /**
@@ -267,20 +309,39 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
     (charge) => charge && Number(charge.amount)
   )
 
+  // The business's look; none of it touches a figure. An invoice without
+  // `branding` prints in MarketPro's colours with no logo, numbers or terms.
+  const branding = invoice.branding || {}
+  const theme = themeFor(branding.brand_color)
+  const logo = branding.show_logo !== false ? branding.logo_data : null
+  const terms = (branding.terms || "").trim()
+  const contact = [business.address, business.phone].filter(Boolean).join("   ·   ")
+
+  const businessDetails = (
+    <>
+      <Text style={[styles.businessName, { color: theme.primary }]}>{business.name}</Text>
+      <Text style={styles.businessMeta}>{business.address}</Text>
+      <Text style={styles.businessMeta}>{business.phone}</Text>
+    </>
+  )
+
   return (
     <Document>
       <Page size="A4" style={styles.page}>
 
         {/* Header */}
         <View style={styles.header} fixed>
-          <View style={styles.headerLeft}>
-            <Text style={styles.businessName}>{business.name}</Text>
-            <Text style={styles.businessMeta}>{business.address}</Text>
-            <Text style={styles.businessMeta}>{business.phone}</Text>
-          </View>
+          {logo ? (
+            <View style={styles.headerLeftWithLogo}>
+              <Image src={logo} style={styles.logo} />
+              <View style={styles.headerDetails}>{businessDetails}</View>
+            </View>
+          ) : (
+            <View style={styles.headerLeft}>{businessDetails}</View>
+          )}
           <Text style={styles.invoiceWord}>INVOICE</Text>
         </View>
-        <View style={styles.rule} fixed />
+        <View style={[styles.rule, { backgroundColor: theme.primary }]} fixed />
 
         {/* Bill to + invoice meta */}
         <View style={styles.columns}>
@@ -314,14 +375,18 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
           </View>
         </View>
 
-        {/* Items */}
-        <View style={styles.tableHead} fixed>
-          <Text style={[styles.headCell, styles.colSno]}>#</Text>
-          <Text style={[styles.headCell, itemCol]}>ITEM</Text>
-          <Text style={[styles.headCell, styles.colQty]}>QTY</Text>
-          <Text style={[styles.headCell, styles.colRate]}>RATE</Text>
-          {anyLineDiscount ? <Text style={[styles.headCell, styles.colDisc]}>DISC.</Text> : null}
-          <Text style={[styles.headCell, styles.colAmount]}>AMOUNT</Text>
+        {/* Items. Head and rows sit in one View, so the fixed head repeats
+            only on pages the table runs onto, never above terms that spill
+            onto a page of their own. (Rows left at their old indent on
+            purpose: their lines are unchanged.) */}
+        <View>
+        <View style={[styles.tableHead, { backgroundColor: theme.soft }]} fixed>
+          <Text style={[styles.headCell, styles.colSno, { color: theme.primary }]}>#</Text>
+          <Text style={[styles.headCell, itemCol, { color: theme.primary }]}>ITEM</Text>
+          <Text style={[styles.headCell, styles.colQty, { color: theme.primary }]}>QTY</Text>
+          <Text style={[styles.headCell, styles.colRate, { color: theme.primary }]}>RATE</Text>
+          {anyLineDiscount ? <Text style={[styles.headCell, styles.colDisc, { color: theme.primary }]}>DISC.</Text> : null}
+          <Text style={[styles.headCell, styles.colAmount, { color: theme.primary }]}>AMOUNT</Text>
         </View>
 
         {items.map((item, index) => (
@@ -349,6 +414,7 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
             </Text>
           </View>
         ))}
+        </View>
 
         {/* Totals */}
         <View style={styles.totals} wrap={false}>
@@ -380,9 +446,9 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
             </View>
           ))}
 
-          <View style={styles.netRow}>
-            <Text style={styles.netLabel}>NET AMOUNT</Text>
-            <Text style={styles.netValue}>{money(invoice.total)}</Text>
+          <View style={[styles.netRow, { backgroundColor: theme.soft }]}>
+            <Text style={[styles.netLabel, { color: theme.primary }]}>NET AMOUNT</Text>
+            <Text style={[styles.netValue, { color: theme.primary }]}>{money(invoice.total)}</Text>
           </View>
 
           {paid > 0 ? (
@@ -400,9 +466,21 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
           ) : null}
         </View>
 
+        {/* Terms: once, after the totals; may run onto the next page, but the
+            heading never sits alone at the bottom of one. */}
+        {terms ? (
+          <View style={styles.terms}>
+            <Text style={styles.label} minPresenceAhead={24}>TERMS & CONDITIONS</Text>
+            <Text style={styles.termsText}>{terms}</Text>
+          </View>
+        ) : null}
+
         {/* Footer */}
         <View style={styles.footer} fixed>
-          <Text>Generated by Market Pro</Text>
+          <View>
+            {contact ? <Text style={styles.footerLine}>{contact}</Text> : null}
+            <Text>Generated by Market Pro</Text>
+          </View>
           <Text
             render={({ pageNumber, totalPages }) =>
               `Page ${pageNumber} of ${totalPages}`

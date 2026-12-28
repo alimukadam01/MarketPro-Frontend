@@ -3538,3 +3538,50 @@ export const updateSetOff = async (token, group, changes) =>
 
 export const deleteSetOff = async (token, group) =>
   peopleRequest(token, "delete", `/transactions/set-off/${group}/`, undefined, "Failed to delete the set-off.");
+
+// ---------------------------------------------------------------------------
+// Business settings (plans/invoice-personalization.md): details, invoice look
+// and the terms schedule. Each returns { ok, data, error }.
+// ---------------------------------------------------------------------------
+
+export const getBusinessSettings = async (token) =>
+  peopleRequest(token, "get", "/business-settings/", undefined, "Failed to load the business settings.");
+
+/** `data` is FormData when a logo is attached, else a plain object.
+ *  FormData must go as multipart: apiClient's default JSON content type makes
+ *  axios turn FormData into JSON, and the logo file is lost on the way. */
+export const updateBusinessSettings = async (token, data) => {
+  const url = "/business-settings/";
+  const fallback = "Failed to save the business settings.";
+  if (!(data instanceof FormData)) return peopleRequest(token, "patch", url, data, fallback);
+  try {
+    const res = await apiClient.patch(url, data, {
+      headers: { Authorization: token, "Content-Type": "multipart/form-data" },
+    });
+    return { ok: res.status >= 200 && res.status < 300, data: res.data, error: null };
+  } catch (error) {
+    console.log(`Error on PATCH ${url}:`, error);
+    return { ok: false, data: error?.response?.data || null, error: firstFieldError(error, fallback) };
+  }
+};
+
+export const getInvoiceTerms = async (token) =>
+  peopleRequest(token, "get", "/business-settings/terms/", undefined, "Failed to load the terms.");
+
+export const createInvoiceTerms = async (token, data) =>
+  peopleRequest(token, "post", "/business-settings/terms/", data, "Failed to save the terms.");
+
+export const updateInvoiceTerms = async (token, id, data) =>
+  peopleRequest(token, "patch", `/business-settings/terms/${id}/`, data, "Failed to save the terms.");
+
+export const deleteInvoiceTerms = async (token, id) =>
+  peopleRequest(token, "delete", `/business-settings/terms/${id}/`, undefined, "Failed to delete the terms.");
+
+/** What a version from `appliesFrom` would reach: { start, end, invoice_count, by_status }.
+ *  `excludeId` leaves out the version being edited. Nothing is written. */
+export const getTermsImpact = async (token, appliesFrom, excludeId = null) => {
+  const query = new URLSearchParams({ applies_from: appliesFrom });
+  if (excludeId) query.set("exclude", excludeId);
+  return peopleRequest(token, "get", `/business-settings/terms/impact/?${query}`, undefined,
+    "Failed to count the invoices.");
+};

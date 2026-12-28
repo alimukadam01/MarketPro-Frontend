@@ -1372,3 +1372,49 @@ export const invoiceDay = (dateIssued) => {
   const pad = (n) => String(n).padStart(2, "0");
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 };
+
+/* ---------- Invoice personalization (plans/invoice-personalization.md) ---------- */
+
+/** MarketPro's own invoice colour: an invoice with no colour set keeps it. */
+export const DEFAULT_INVOICE_COLOR = "#7C3AED";
+
+/** Preset invoice colours; every one reads on white (contrast >= 4.5). */
+export const INVOICE_COLOR_PRESETS = [
+  { name: "Violet", value: "#7C3AED" },
+  { name: "Indigo", value: "#4338CA" },
+  { name: "Blue", value: "#1D4ED8" },
+  { name: "Teal", value: "#0F766E" },
+  { name: "Green", value: "#15803D" },
+  { name: "Red", value: "#B91C1C" },
+  { name: "Orange", value: "#C2410C" },
+  { name: "Maroon", value: "#9F1239" },
+  { name: "Slate", value: "#334155" },
+];
+
+/** The same minimum the backend checks (root/business_settings.py). */
+export const MIN_INVOICE_CONTRAST = 4.5;
+
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+export const isHexColor = (hex) => HEX_COLOR.test(hex || "");
+
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** Contrast of a #RRGGBB colour against white, 1 to 21 (WCAG). */
+export const contrastRatio = (hex) => {
+  if (!isHexColor(hex)) return 1;
+  const [r, g, b] = channels(hex).map((c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05);
+};
+
+/** A light tint of a colour for table heads and the net row: `share` of the
+ *  colour over white. */
+export const tintOf = (hex, share = 0.08) => {
+  if (!isHexColor(hex)) return "#F5F3FF";
+  const mix = channels(hex).map((c) => Math.round(255 - (255 - c) * share));
+  return `#${mix.map((c) => c.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+};

@@ -30,7 +30,18 @@ export const AuthProvider = ({ children }) => {
     const storedPermissions = localStorage.getItem("mp-user-permissions");
     return storedPermissions ? JSON.parse(storedPermissions) : null;
   });
-  
+
+  // Shown in the header; also read by the invoice-number suggestion.
+  const [businessName, setBusinessNameState] = useState(() => {
+    return localStorage.getItem("mp-business-name") || "";
+  });
+
+  // After a rename on the Business settings page.
+  const setBusinessName = (name) => {
+    if (name) localStorage.setItem("mp-business-name", name)
+    setBusinessNameState(name || "")
+  }
+
 
   // A page can fire several requests at once, and each would 401 on a dead
   // token. This makes sure the session only ends once.
@@ -47,6 +58,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setConfig(null);
     setPermissions(null);
+    setBusinessNameState("");
   }
 
   const endExpiredSession = useCallback(() => {
@@ -93,6 +105,7 @@ export const AuthProvider = ({ children }) => {
     setUser(userData);
     setConfig(accessConfig);
     setPermissions(permissions);
+    setBusinessNameState(businessName || "");
   };
 
   // Logout: clear everything
@@ -117,7 +130,9 @@ export const AuthProvider = ({ children }) => {
     setUser,
     config,
     setConfig,
-    getPermissions
+    getPermissions,
+    businessName,
+    setBusinessName,
   };
 
   return (
