@@ -396,12 +396,7 @@ export default function BusinessSettings() {
                       </div>
 
                       {/* Terms schedule: each version saves on its own */}
-                      <div className="space-y-2 border-t pt-5">
-                        <Label className="text-base">Terms and conditions</Label>
-                        <p className="text-xs text-muted-foreground">
-                          Each version applies to invoices dated from its date until the next version
-                          starts.
-                        </p>
+                      <div className="border-t pt-5">
                         <TermsSchedule token={token} versions={terms} canEdit={canEdit}
                           onChanged={loadTerms} />
                       </div>

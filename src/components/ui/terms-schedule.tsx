@@ -2,7 +2,6 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Edit, Plus, Trash2 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -75,12 +74,6 @@ export const termsOn = (versions: TermsVersion[], day: string) =>
     .sort((a, b) => a.applies_from.localeCompare(b.applies_from))
     .filter((v) => v.applies_from <= day)
     .pop() ?? null
-
-const tagOf = (version: TermsVersion, today: string) => {
-  if (version.applies_from > today) return { label: "Upcoming", variant: "outline" as const }
-  if (version.end && version.end < today) return { label: "Past", variant: "secondary" as const }
-  return { label: "In use now", variant: "default" as const }
-}
 
 const firstLine = (text: string) => {
   const line = (text || "").split(/\r?\n/).find((l) => l.trim()) || ""
@@ -224,6 +217,21 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
 
   return (
     <div className="space-y-3">
+      {/* Heading, with Add terms at its top right */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <Label className="text-base">Terms and conditions</Label>
+          <p className="text-xs text-muted-foreground">
+            Each version applies to invoices dated from its date until the next version starts.
+          </p>
+        </div>
+        {canEdit ? (
+          <Button variant="outline" size="sm" className="shrink-0 bg-transparent" onClick={() => openForm(null)}>
+            <Plus className="h-4 w-4" /> Add terms
+          </Button>
+        ) : null}
+      </div>
+
       {sorted.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           No terms yet. Invoices print without a terms block until you add some.
@@ -231,7 +239,6 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
       ) : (
         <div className="border rounded-lg divide-y">
           {sorted.map((version) => {
-            const tag = tagOf(version, today)
             return (
               <div key={version.id} className="flex items-start gap-3 p-3">
                 <div className="w-44 shrink-0">
@@ -239,7 +246,6 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
                   <p className="text-xs text-muted-foreground">
                     {version.end ? `until ${formatDate(version.end)}` : "onward"}
                   </p>
-                  <Badge variant={tag.variant} className="mt-1">{tag.label}</Badge>
                 </div>
                 <div className="flex-1 min-w-0 space-y-1 text-sm text-muted-foreground break-words">
                   {version.text || version.text_ur ? (
@@ -268,12 +274,6 @@ export function TermsSchedule({ token, versions, canEdit, onChanged }: Props) {
           })}
         </div>
       )}
-
-      {canEdit ? (
-        <Button variant="outline" onClick={() => openForm(null)}>
-          <Plus className="h-4 w-4" /> Add terms
-        </Button>
-      ) : null}
 
       {/* Add / edit, then confirm what it reaches */}
       <Dialog open={formOpen} onOpenChange={(open) => !pending && setFormOpen(open)}>
