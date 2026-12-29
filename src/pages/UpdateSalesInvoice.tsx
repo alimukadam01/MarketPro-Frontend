@@ -40,6 +40,7 @@ import ReturnItem from "@/components/ui/return-item";
 import Payments, { EMPTY_PENDING_PAYMENTS } from "@/components/ui/payments";
 import InvoiceImages from "@/components/ui/invoice-images";
 import WalkInCustomer from "@/components/ui/walk-in-customer";
+import WhatsAppChoiceDialog from "@/components/ui/whatsapp-choice-dialog";
 import { useInvoiceActions } from "@/hooks/use-invoice-actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { usePending } from "@/hooks/use-pending";
@@ -150,6 +151,7 @@ const UpdateSalesInvoice = () => {
   const {
     downloadInvoice, sendOnWhatsApp, isDownloading, isSending, isBusy,
     walkInDialogProps,
+    whatsappChoiceProps,
   } = useInvoiceActions({
     onInvoiceUpdated: (invoice) => {
       setPdfData(invoice)
@@ -876,6 +878,7 @@ const UpdateSalesInvoice = () => {
             setItemReturned={setItemReturned}
           />}
           <WalkInCustomer {...walkInDialogProps} />
+          <WhatsAppChoiceDialog {...whatsappChoiceProps} />
         </>
       }
     >
