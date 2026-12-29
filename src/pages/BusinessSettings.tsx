@@ -239,6 +239,10 @@ export default function BusinessSettings() {
       setRemoveLogo(false)
       setBusinessName(result.data.name)
       toast.success("Business settings saved.")
+      // Back to where the user came from, as every form does. A page opened
+      // with no history in the app goes to the dashboard.
+      if (window.history.state?.idx > 0) navigate(-1)
+      else navigate("/")
     } catch (error) {
       console.log("Error saving business settings:", error)
       toast.error("Failed to save the business settings.")

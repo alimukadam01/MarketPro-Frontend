@@ -240,8 +240,11 @@ const styles = StyleSheet.create({
   headerDetails: {
     flex: 1,
   },
+  // Pushed to the foot of the last page, just above the footer (owner,
+  // 2026-12-29); the padding keeps it clear of the totals when the page is full.
   terms: {
-    marginTop: 22,
+    marginTop: "auto",
+    paddingTop: 22,
   },
   termsText: {
     fontSize: 8,
@@ -528,10 +531,10 @@ const Invoice = ({ token, invoice_id, invoice: invoiceProp = null }) => {
           ) : null}
         </View>
 
-        {/* Terms: once, after the totals; may run onto the next page, but the
-            heading never sits alone at the bottom of one. */}
-        {/* Terms start right under the totals and run on to the next page,
-            breaking only between terms (owner, 2026-12-28). With Urdu, each
+        {/* Terms: once, at the foot of the last page, just above the footer
+            (owner, 2026-12-29). Terms longer than the room left under the
+            totals start there and run on to the next page, breaking only
+            between terms (owner, 2026-12-28). With Urdu, each
             term is a row: English on the left, its Urdu on the right, so the
             two stay side by side across a page break. */}
         {urdu ? (
